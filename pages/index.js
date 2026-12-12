@@ -1,29 +1,120 @@
 // pages/index.js
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Head from 'next/head';
 
 export default function Home() {
-  const [cookieInput, setCookieInput] = useState('');
+  // ===== STATE UMUM =====
+  const [activeTab, setActiveTab] = useState('auto');
   const [loading, setLoading] = useState(false);
-  const [autoLoading, setAutoLoading] = useState(false);
   const [result, setResult] = useState(null);
-  const [error, setError] = useState(null);
-  const [toast, setToast] = useState(null);
+  const [error, setError] = useState('');
 
-  const showToast = (msg, type = 'info') => {
-    setToast({ msg, type });
-    setTimeout(() => setToast(null), 3000);
+  // ===== STATE UNTUK CONVERTER =====
+  const [cookieInput, setCookieInput] = useState('');
+  const [savedCookies, setSavedCookies] = useState([]);
+  const [newCookieName, setNewCookieName] = useState('');
+
+  // ===== STATE UNTUK AUTO GENERATE =====
+  const [autoGenLoading, setAutoGenLoading] = useState(false);
+  const [autoGenResult, setAutoGenResult] = useState(null);
+  const [autoGenError, setAutoGenError] = useState('');
+  const [screenshotUrl, setScreenshotUrl] = useState('');
+  const [screenshotLoading, setScreenshotLoading] = useState(false);
+
+  // ===== STATE UNTUK NETSCAPE CONVERTER =====
+  const [netscapeInput, setNetscapeInput] = useState('');
+  const [netscapeLoading, setNetscapeLoading] = useState(false);
+  const [netscapeError, setNetscapeError] = useState('');
+  const [rawCookieResult, setRawCookieResult] = useState('');
+  const [tokenLoading, setTokenLoading] = useState(false);
+  const [tokenResult, setTokenResult] = useState(null);
+
+  // ===== TOAST NOTIFICATION =====
+  const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
+  const toastTimeoutRef = useRef(null);
+
+  const showToast = (message, type = 'success') => {
+    if (toastTimeoutRef.current) {
+      clearTimeout(toastTimeoutRef.current);
+    }
+    setToast({ show: true, message, type });
+    toastTimeoutRef.current = setTimeout(() => {
+      setToast({ show: false, message: '', type: 'success' });
+    }, 3000);
   };
 
-  // Pengaman Fetch: Mencegah crash jika server mengembalikan HTML (bukan JSON)
+  // ===== STATE UNTUK POPUP =====
+  const [showPopup, setShowPopup] = useState(false);
+
+  // ===== CEK APAKAH POPUP PERNAH DITAMPILKAN =====
+  useEffect(() => {
+    const hasSeenPopup = localStorage.getItem('nftoken_popup_seen');
+    if (!hasSeenPopup) {
+      setTimeout(() => {
+        setShowPopup(true);
+      }, 1000);
+    }
+  }, []);
+
+  const closePopup = () => {
+    setShowPopup(false);
+    localStorage.setItem('nftoken_popup_seen', 'true');
+  };
+
+  // ===== LOAD DARI LOCALSTORAGE =====
+  useEffect(() => {
+    const stored = localStorage.getItem('netflix_cookies');
+    if (stored) {
+      try {
+        setSavedCookies(JSON.parse(stored));
+      } catch (_) {}
+    }
+  }, []);
+
+  const updateSavedCookies = (newList) => {
+    setSavedCookies(newList);
+    localStorage.setItem('netflix_cookies', JSON.stringify(newList));
+  };
+
+  // ===== FUNGSI SIMPAN COOKIE =====
+  const handleSaveCookie = () => {
+    if (!newCookieName.trim()) {
+      showToast('Berikan nama untuk akun ini', 'error');
+      return;
+    }
+    if (!cookieInput.trim() || !cookieInput.includes('NetflixId=')) {
+      showToast('Cookie tidak valid. Pastikan berisi NetflixId.', 'error');
+      return;
+    }
+    if (savedCookies.some((c) => c.name.toLowerCase() === newCookieName.trim().toLowerCase())) {
+      showToast(`Nama "${newCookieName}" sudah digunakan.`, 'error');
+      return;
+    }
+    const newEntry = {
+      id: Date.now().toString(),
+      name: newCookieName.trim(),
+      cookie: cookieInput.trim(),
+    };
+    updateSavedCookies([...savedCookies, newEntry]);
+    setNewCookieName('');
+    showToast(`✅ Cookie "${newCookieName}" berhasil disimpan!`, 'success');
+  };
+
+  const handleDeleteCookie = (id) => {
+    if (confirm('Hapus cookie ini?')) {
+      const newList = savedCookies.filter((c) => c.id !== id);
+      updateSavedCookies(newList);
+      showToast('Cookie berhasil dihapus', 'success');
+    }
+  };
+
+  // ===== SAFE FETCH WRAPPER =====
   const safeFetch = async (url, options) => {
     const res = await fetch(url, options);
     const contentType = res.headers.get('content-type');
-    
     if (!contentType || !contentType.includes('application/json')) {
       throw new Error(`Server Error (HTTP ${res.status}). Silakan coba lagi.`);
     }
-    
     const data = await res.json();
     if (!res.ok) {
       throw new Error(data.error || 'Terjadi kesalahan pada server');
@@ -31,140 +122,496 @@ export default function Home() {
     return data;
   };
 
-  const handleConvert = async (e) => {
-    e.preventDefault();
-    if (!cookieInput.trim()) return;
-
-    setLoading(true);
-    setError(null);
-    setResult(null);
-
+  // ===== FUNGSI PANGGIL API CONVERT =====
+  const callConvertApi = async (cookieStr) => {
     try {
       const data = await safeFetch('/api/convert', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cookie: cookieInput.trim() }),
+        body: JSON.stringify({ cookie: cookieStr.trim() }),
       });
-      
-      setResult(data);
-      showToast('Berhasil generate NFToken!', 'success');
+      return { success: true, data };
     } catch (err) {
-      setError(err.message);
-      showToast(err.message, 'error');
-    } finally {
-      setLoading(false);
+      return { success: false, data: { error: err.message } };
     }
   };
 
-  const handleAutoGenerate = async () => {
-    setAutoLoading(true);
-    setError(null);
+  // ===== CONVERTER =====
+  const handleConverterSubmit = async (e) => {
+    e.preventDefault();
+    if (!cookieInput.trim() || !cookieInput.includes('NetflixId=')) {
+      showToast('Cookie tidak valid. Pastikan berisi NetflixId.', 'error');
+      return;
+    }
+    setActiveTab('converter');
     setResult(null);
+    setError('');
+    setLoading(true);
+    const res = await callConvertApi(cookieInput);
+    setLoading(false);
+    if (res.success) {
+      setResult(res.data);
+      showToast('✅ Token berhasil di-generate!', 'success');
+    } else {
+      const errMsg = res.data?.error || 'Gagal mengonversi cookie';
+      setError(errMsg);
+      showToast(`❌ ${errMsg}`, 'error');
+    }
+  };
 
+  // ===== AUTO GENERATE =====
+  const handleAutoGenerate = async () => {
+    setAutoGenLoading(true);
+    setAutoGenError('');
+    setAutoGenResult(null);
+    setScreenshotUrl('');
+    setScreenshotLoading(false);
     try {
       const data = await safeFetch('/api/auto-generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
       });
-      
-      setResult(data);
-      showToast('Berhasil mendapatkan akun!', 'success');
+      if (data.success) {
+        setAutoGenResult(data);
+        showToast('✅ 3 link berhasil di-generate!', 'success');
+        if (data.links && data.links.pc) {
+          setScreenshotLoading(true);
+          try {
+            const encodedUrl = encodeURIComponent(data.links.pc);
+            const ssUrl = `https://api.siputzx.my.id/api/tools/ssweb?url=${encodedUrl}&device=desktop&theme=dark&fullPage=true`;
+            setScreenshotUrl(ssUrl);
+          } catch (err) {
+            console.error('Gagal generate screenshot:', err);
+            showToast('⚠️ Gagal memuat screenshot', 'error');
+          } finally {
+            setScreenshotLoading(false);
+          }
+        }
+      } else {
+        const errMsg = data.error || 'Gagal menghasilkan link.';
+        setAutoGenError(errMsg);
+        showToast(`❌ ${errMsg}`, 'error');
+      }
     } catch (err) {
-      setError(err.message);
-      showToast(err.message, 'error');
+      const errMsg = err.message || 'Terjadi kesalahan jaringan.';
+      setAutoGenError(errMsg);
+      showToast(`❌ ${errMsg}`, 'error');
     } finally {
-      setAutoLoading(false);
+      setAutoGenLoading(false);
     }
   };
 
+  // ===== NETSCAPE CONVERTER =====
+  const handleParseNetscape = async () => {
+    setNetscapeLoading(true);
+    setNetscapeError('');
+    setRawCookieResult('');
+    setTokenResult(null);
+    try {
+      const res = await fetch('/api/parse-netscape', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ netscape: netscapeInput.trim() }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setRawCookieResult(data.rawCookie);
+        showToast('✅ Raw Cookie berhasil diparse!', 'success');
+      } else {
+        const errMsg = data.error || 'Gagal parsing Netscape.';
+        setNetscapeError(errMsg);
+        showToast(`❌ ${errMsg}`, 'error');
+      }
+    } catch (_) {
+      const errMsg = 'Terjadi kesalahan jaringan.';
+      setNetscapeError(errMsg);
+      showToast(`❌ ${errMsg}`, 'error');
+    } finally {
+      setNetscapeLoading(false);
+    }
+  };
+
+  const handleGenerateFromRaw = async () => {
+    if (!rawCookieResult) return;
+    setTokenLoading(true);
+    setTokenResult(null);
+    setNetscapeError('');
+    try {
+      const res = await callConvertApi(rawCookieResult);
+      if (res.success) {
+        setTokenResult(res.data);
+        showToast('✅ NFToken berhasil di-generate!', 'success');
+      } else {
+        const errMsg = res.data?.error || 'Gagal generate token.';
+        setNetscapeError(errMsg);
+        showToast(`❌ ${errMsg}`, 'error');
+      }
+    } catch (_) {
+      const errMsg = 'Gagal generate token.';
+      setNetscapeError(errMsg);
+      showToast(`❌ ${errMsg}`, 'error');
+    } finally {
+      setTokenLoading(false);
+    }
+  };
+
+  // ===== COPY TO CLIPBOARD =====
+  const copyToClipboard = (text, label) => {
+    navigator.clipboard.writeText(text);
+    showToast(`✅ ${label} disalin ke clipboard!`, 'success');
+  };
+
+  // ===== RENDER =====
   return (
-    <div className="min-h-screen bg-gray-900 text-white flex flex-col items-center p-4">
+    <>
       <Head>
-        <title>NFToken Generator</title>
+        <title>NFTOKEN - Netflix Cookie Converter</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
       </Head>
 
-      {/* Toast Notification */}
-      {toast && (
-        <div className={`fixed top-4 px-4 py-2 rounded shadow-lg ${toast.type === 'error' ? 'bg-red-600' : 'bg-green-600'}`}>
-          {toast.msg}
+      {/* TOAST */}
+      {toast.show && (
+        <div style={{
+          position: 'fixed', top: 20, left: '50%', transform: 'translateX(-50%)',
+          background: toast.type === 'success' ? '#28a745' : '#dc2626',
+          color: '#fff', padding: '10px 20px', borderRadius: '8px', zIndex: 1000,
+          fontWeight: 'bold', boxShadow: '0 4px 12px rgba(0,0,0,0.3)'
+        }}>
+          {toast.message}
         </div>
       )}
 
-      <div className="w-full max-w-2xl mt-10 bg-gray-800 p-6 rounded-lg shadow-xl">
-        <h1 className="text-2xl font-bold mb-6 text-center text-red-500">Netflix NFToken Generator</h1>
-        
-        {/* Form Input Manual */}
-        <form onSubmit={handleConvert} className="mb-6">
-          <label className="block text-sm font-medium mb-2">Paste Cookie Netflix (.txt)</label>
-          <textarea
-            className="w-full p-3 bg-gray-700 rounded border border-gray-600 focus:border-red-500 text-sm"
-            rows="4"
-            placeholder="NetflixId=...; SecureNetflixId=...;"
-            value={cookieInput}
-            onChange={(e) => setCookieInput(e.target.value)}
-          />
-          <button
-            type="submit"
-            disabled={loading || !cookieInput.trim()}
-            className="mt-3 w-full bg-red-600 hover:bg-red-700 disabled:bg-gray-600 text-white font-bold py-2 rounded"
-          >
-            {loading ? 'Memproses...' : 'Convert Manual'}
-          </button>
-        </form>
+      {/* POPUP SELAMAT DATANG */}
+      {showPopup && (
+        <div style={{
+          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2000
+        }} onClick={closePopup}>
+          <div style={{
+            background: '#1f1f1f', padding: '30px', borderRadius: '16px',
+            maxWidth: '400px', width: '90%', textAlign: 'center', color: '#fff'
+          }} onClick={(e) => e.stopPropagation()}>
+            <h2 style={{ color: '#e50914', marginTop: 0 }}>Selamat Datang di NFTOKEN!</h2>
+            <p>Dapatkan cookie premium dan akun Netflix gratis setiap hari melalui channel resmi kami!</p>
+            <ul style={{ textAlign: 'left', margin: '20px 0', paddingLeft: '20px' }}>
+              <li>✅ Cookie Premium Harian</li>
+              <li>✅ Update Tools Terbaru</li>
+              <li>✅ Gratis & Tanpa Batas</li>
+            </ul>
+            <a
+              href="https://whatsapp.com/channel/..."
+              target="_blank"
+              rel="noreferrer"
+              style={{
+                display: 'block', background: '#25D366', color: '#fff',
+                padding: '12px', borderRadius: '8px', textDecoration: 'none',
+                fontWeight: 'bold', marginBottom: '10px'
+              }}
+            >
+              Gabung ke Channel WhatsApp
+            </a>
+            <button
+              onClick={closePopup}
+              style={{
+                background: 'transparent', border: '1px solid #555',
+                color: '#aaa', padding: '8px 16px', borderRadius: '6px',
+                cursor: 'pointer'
+              }}
+            >
+              Nanti Saja
+            </button>
+            <p style={{ fontSize: '12px', color: '#666', marginTop: '20px' }}>
+              ✨ Semua gratis, dari rakyat untuk rakyat!
+            </p>
+          </div>
+        </div>
+      )}
 
-        <div className="relative flex py-2 items-center mb-6">
-          <div className="flex-grow border-t border-gray-600"></div>
-          <span className="flex-shrink-0 mx-4 text-gray-400">ATAU</span>
-          <div className="flex-grow border-t border-gray-600"></div>
+      {/* MAIN CONTENT */}
+      <div style={{ maxWidth: '900px', margin: '0 auto', padding: '20px', fontFamily: 'system-ui, sans-serif' }}>
+        {/* HEADER */}
+        <header style={{ textAlign: 'center', marginBottom: '30px' }}>
+          <h1 style={{ color: '#e50914', fontSize: '28px', margin: '0 0 10px' }}>▶ NFTOKEN</h1>
+          <p style={{ color: '#888', margin: 0 }}>AUTO GENERATOR</p>
+        </header>
+
+        {/* TABS */}
+        <div style={{ display: 'flex', gap: '10px', marginBottom: '20px', flexWrap: 'wrap' }}>
+          {['auto', 'converter', 'netscape', 'info'].map((tab) => (
+            <button
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              style={{
+                padding: '10px 20px', borderRadius: '8px', border: 'none',
+                background: activeTab === tab ? '#e50914' : '#333',
+                color: '#fff', fontWeight: 'bold', cursor: 'pointer', flex: 1
+              }}
+            >
+              {tab === 'auto' && '⚡ Generate'}
+              {tab === 'converter' && 'Converter'}
+              {tab === 'netscape' && 'Netscape'}
+              {tab === 'info' && 'Info'}
+            </button>
+          ))}
         </div>
 
-        {/* Auto Generate Button */}
-        <button
-          onClick={handleAutoGenerate}
-          disabled={autoLoading}
-          className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 text-white font-bold py-3 rounded mb-6"
-        >
-          {autoLoading ? 'Mencari Akun Valid...' : '🎲 Auto-Generate dari Database'}
-        </button>
-
-        {/* Error Message */}
-        {error && (
-          <div className="bg-red-900 border border-red-700 p-4 rounded text-sm mb-4">
-            <strong>Error:</strong> {error}
-          </div>
-        )}
-
-        {/* Result Area */}
-        {result && (
-          <div className="bg-green-900 border border-green-700 p-4 rounded">
-            <h2 className="font-bold text-lg mb-2">NFToken Berhasil Dibuat!</h2>
-            <div className="bg-gray-900 p-3 rounded break-all text-sm font-mono mb-3">
-              {result.url}
-            </div>
-            
-            <div className="grid grid-cols-2 gap-2 text-sm">
-              <div>
-                <span className="text-gray-400">Negara:</span> {result.profile?.country || '-'}
-              </div>
-              <div>
-                <span className="text-gray-400">Plan:</span> {result.profile?.plan || '-'}
-              </div>
-              <div className="col-span-2">
-                <span className="text-gray-400">Expired:</span> {result.expiryHuman}
-              </div>
-            </div>
-
-            <a 
-              href={result.url} 
-              target="_blank" 
-              rel="noreferrer"
-              className="mt-4 block text-center bg-green-600 hover:bg-green-700 py-2 rounded font-bold"
+        {/* TAB: AUTO GENERATE */}
+        {activeTab === 'auto' && (
+          <div style={{ background: '#1f1f1f', padding: '30px', borderRadius: '12px' }}>
+            <h2 style={{ color: '#fff', marginTop: 0 }}>⚡ GENERATE Link NFToken</h2>
+            <p style={{ color: '#aaa' }}>Klik tombol di bawah untuk mendapatkan link NFToken Support PC, Android, TV</p>
+            <button
+              onClick={handleAutoGenerate}
+              disabled={autoGenLoading}
+              style={{
+                width: '100%', padding: '15px', background: '#e50914',
+                color: '#fff', border: 'none', borderRadius: '8px',
+                fontWeight: 'bold', fontSize: '16px', cursor: 'pointer',
+                opacity: autoGenLoading ? 0.6 : 1
+              }}
             >
-              Buka Link Netflix
-            </a>
+              {autoGenLoading ? 'Memproses...' : '⚡ Generate'}
+            </button>
+
+            {autoGenError && (
+              <div style={{ background: '#442222', color: '#ffcccc', padding: '15px', borderRadius: '8px', marginTop: '20px' }}>
+                ⚠️ {autoGenError}
+              </div>
+            )}
+
+            {autoGenResult && (
+              <div style={{ marginTop: '20px' }}>
+                <h3 style={{ color: '#4ade80' }}>✅ SUKSES!</h3>
+                <p style={{ color: '#aaa' }}>⏰ KADALUARSA: {autoGenResult.expiry}</p>
+                {autoGenResult.profile && (
+                  <p style={{ color: '#aaa' }}>{autoGenResult.profile.country} • {autoGenResult.profile.plan}</p>
+                )}
+
+                {/* 3 LINK CARD */}
+                <div style={{ display: 'grid', gap: '15px', marginTop: '20px' }}>
+                  {/* PC */}
+                  <div style={{ background: '#2a2a2a', padding: '15px', borderRadius: '8px' }}>
+                    <strong style={{ color: '#aaa' }}>🖥️ PC / Browser</strong>
+                    <div style={{ wordBreak: 'break-all', fontSize: '12px', marginTop: '8px', color: '#ddd' }}>
+                      {autoGenResult.links.pc}
+                    </div>
+                    <button
+                      onClick={() => copyToClipboard(autoGenResult.links.pc, 'Link PC')}
+                      style={{ marginTop: '10px', background: '#444', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer' }}
+                    >
+                      Salin
+                    </button>
+                  </div>
+                  {/* Android */}
+                  <div style={{ background: '#2a2a2a', padding: '15px', borderRadius: '8px' }}>
+                    <strong style={{ color: '#aaa' }}>📱 Android</strong>
+                    <div style={{ wordBreak: 'break-all', fontSize: '12px', marginTop: '8px', color: '#ddd' }}>
+                      {autoGenResult.links.android}
+                    </div>
+                    <button
+                      onClick={() => copyToClipboard(autoGenResult.links.android, 'Link Android')}
+                      style={{ marginTop: '10px', background: '#444', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer' }}
+                    >
+                      Salin
+                    </button>
+                  </div>
+                  {/* TV */}
+                  <div style={{ background: '#2a2a2a', padding: '15px', borderRadius: '8px' }}>
+                    <strong style={{ color: '#aaa' }}>📺 TV</strong>
+                    <div style={{ wordBreak: 'break-all', fontSize: '12px', marginTop: '8px', color: '#ddd' }}>
+                      {autoGenResult.links.tv}
+                    </div>
+                    <button
+                      onClick={() => copyToClipboard(autoGenResult.links.tv, 'Link TV')}
+                      style={{ marginTop: '10px', background: '#444', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer' }}
+                    >
+                      Salin
+                    </button>
+                  </div>
+                </div>
+
+                {/* SCREENSHOT PREVIEW */}
+                <div style={{ marginTop: '20px' }}>
+                  <h4 style={{ color: '#aaa' }}>Preview Akun</h4>
+                  {screenshotLoading ? (
+                    <p style={{ color: '#aaa' }}>Memuat screenshot...</p>
+                  ) : screenshotUrl ? (
+                    <div>
+                      <img src={screenshotUrl} alt="Netflix Account Preview" style={{ width: '100%', borderRadius: '8px' }} onError={() => { setScreenshotUrl(''); showToast('⚠️ Gagal memuat screenshot', 'error'); }} />
+                      <a href={screenshotUrl} target="_blank" rel="noreferrer" style={{ color: '#60a5fa', fontSize: '12px' }}>Buka gambar baru</a>
+                    </div>
+                  ) : (
+                    <p style={{ color: '#aaa' }}>Tidak ada preview tersedia</p>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
+
+        {/* TAB: CONVERTER */}
+        {activeTab === 'converter' && (
+          <div style={{ background: '#1f1f1f', padding: '30px', borderRadius: '12px' }}>
+            <h2 style={{ color: '#fff', marginTop: 0 }}>RAW COOKIES</h2>
+            <p style={{ color: '#aaa' }}>{cookieInput.length} CHARS</p>
+
+            {savedCookies.length > 0 && (
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '15px' }}>
+                {savedCookies.map((item) => (
+                  <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: '5px', background: '#333', padding: '5px 10px', borderRadius: '6px' }}>
+                    <button onClick={() => setCookieInput(item.cookie)} style={{ background: 'transparent', border: 'none', color: '#fff', cursor: 'pointer' }}>{item.name}</button>
+                    <button onClick={() => handleDeleteCookie(item.id)} style={{ background: 'transparent', border: 'none', color: '#e50914', cursor: 'pointer', fontWeight: 'bold' }}>✕</button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <form onSubmit={handleConverterSubmit}>
+              <textarea
+                value={cookieInput}
+                onChange={(e) => setCookieInput(e.target.value)}
+                disabled={loading}
+                style={{
+                  width: '100%', minHeight: '120px', padding: '12px',
+                  background: '#2a2a2a', border: '1px solid #444', borderRadius: '8px',
+                  color: '#fff', fontFamily: 'monospace', fontSize: '13px',
+                  whiteSpace: 'pre-wrap', wordBreak: 'break-all'
+                }}
+                placeholder="Tempelkan cookie Netflix di sini..."
+              />
+              <div style={{ display: 'flex', gap: '10px', marginTop: '15px', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: '5px', flex: 1 }}>
+                  <input
+                    type="text"
+                    placeholder="Nama akun (contoh: Akun Pribadi)"
+                    value={newCookieName}
+                    onChange={(e) => setNewCookieName(e.target.value)}
+                    disabled={loading}
+                    style={{ flex: 1, padding: '10px', background: '#2a2a2a', border: '1px solid #444', borderRadius: '6px', color: '#fff' }}
+                  />
+                  <button type="button" onClick={handleSaveCookie} disabled={loading} style={{ padding: '10px 20px', background: '#444', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>Simpan</button>
+                </div>
+                <button type="submit" disabled={loading} style={{ padding: '10px 30px', background: '#e50914', color: '#fff', border: 'none', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer', opacity: loading ? 0.6 : 1 }}>
+                  {loading ? 'MEMPROSES...' : '⚡ FORGE TOKEN'}
+                </button>
+              </div>
+            </form>
+
+            {error && <div style={{ background: '#442222', color: '#ffcccc', padding: '15px', borderRadius: '8px', marginTop: '20px' }}>⚠️ {error}</div>}
+
+            {result && (
+              <div style={{ background: '#1a2f1a', border: '1px solid #28a745', padding: '20px', borderRadius: '8px', marginTop: '20px' }}>
+                <h3 style={{ color: '#4ade80', marginTop: 0 }}>✅ SUKSES!</h3>
+                <p style={{ color: '#aaa', fontSize: '14px' }}>URL LOGIN</p>
+                <div style={{ wordBreak: 'break-all', background: '#000', padding: '10px', borderRadius: '6px', fontSize: '12px', color: '#ddd', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span>{result.url}</span>
+                  <button onClick={() => copyToClipboard(result.url, 'Link')} style={{ background: '#444', color: '#fff', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', marginLeft: '10px' }}>Salin</button>
+                </div>
+                <p style={{ color: '#aaa', fontSize: '14px', marginTop: '15px' }}>⏰ KADALUARSA: {result.expiryHuman}</p>
+                <p style={{ color: '#aaa', fontSize: '14px' }}>TOKEN</p>
+                <div style={{ wordBreak: 'break-all', background: '#000', padding: '10px', borderRadius: '6px', fontSize: '12px', color: '#ddd', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <code>{result.token}</code>
+                  <button onClick={() => copyToClipboard(result.token, 'Token')} style={{ background: '#444', color: '#fff', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', marginLeft: '10px' }}>Salin</button>
+                </div>
+                {result.profile && (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginTop: '15px', fontSize: '14px' }}>
+                    <div><span style={{ color: '#888' }}>Negara:</span> {result.profile.country}</div>
+                    <div><span style={{ color: '#888' }}>Mata Uang:</span> {result.profile.currency}</div>
+                    <div><span style={{ color: '#888' }}>Paket:</span> {result.profile.plan}</div>
+                    <div><span style={{ color: '#888' }}>Email:</span> {result.profile.email}</div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB: NETSCAPE */}
+        {activeTab === 'netscape' && (
+          <div style={{ background: '#1f1f1f', padding: '30px', borderRadius: '12px' }}>
+            <h2 style={{ color: '#fff', marginTop: 0 }}>NETSCAPE TO RAW CONVERTER</h2>
+            <p style={{ color: '#aaa' }}>Tempelkan cookie format Netscape (tab-separated) di bawah, lalu klik "Parse ke Raw".</p>
+            <textarea
+              value={netscapeInput}
+              onChange={(e) => setNetscapeInput(e.target.value)}
+              style={{ width: '100%', minHeight: '100px', padding: '12px', background: '#2a2a2a', border: '1px solid #444', borderRadius: '8px', color: '#fff', fontFamily: 'monospace', fontSize: '13px' }}
+              placeholder="Tempelkan Netscape cookie di sini..."
+            />
+            <div style={{ display: 'flex', gap: '10px', marginTop: '15px' }}>
+              <button onClick={handleParseNetscape} disabled={netscapeLoading} style={{ padding: '10px 20px', background: '#0070f3', color: '#fff', border: 'none', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}>
+                {netscapeLoading ? 'Parsing...' : 'Parse ke Raw'}
+              </button>
+              {rawCookieResult && (
+                <button onClick={handleGenerateFromRaw} disabled={tokenLoading} style={{ padding: '10px 20px', background: '#e50914', color: '#fff', border: 'none', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}>
+                  {tokenLoading ? 'Generating...' : '⚡ Generate NFToken'}
+                </button>
+              )}
+            </div>
+
+            {rawCookieResult && (
+              <div style={{ background: '#2a2a2a', padding: '15px', borderRadius: '8px', marginTop: '20px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
+                  <span style={{ color: '#4ade80' }}>✅ Raw Cookie berhasil:</span>
+                  <button onClick={() => copyToClipboard(rawCookieResult, 'Raw Cookie')} style={{ background: '#444', color: '#fff', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer' }}>Salin</button>
+                </div>
+                <code style={{ wordBreak: 'break-all', color: '#ddd', fontSize: '12px' }}>{rawCookieResult}</code>
+              </div>
+            )}
+
+            {netscapeError && <div style={{ background: '#442222', color: '#ffcccc', padding: '15px', borderRadius: '8px', marginTop: '20px' }}>⚠️ {netscapeError}</div>}
+
+            {tokenResult && (
+              <div style={{ background: '#1a2f1a', border: '1px solid #28a745', padding: '20px', borderRadius: '8px', marginTop: '20px' }}>
+                <h3 style={{ color: '#4ade80', marginTop: 0 }}>✅ SUKSES!</h3>
+                <p style={{ color: '#aaa', fontSize: '14px' }}>URL LOGIN</p>
+                <div style={{ wordBreak: 'break-all', background: '#000', padding: '10px', borderRadius: '6px', fontSize: '12px', color: '#ddd', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span>{tokenResult.url}</span>
+                  <button onClick={() => copyToClipboard(tokenResult.url, 'Link')} style={{ background: '#444', color: '#fff', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', marginLeft: '10px' }}>Salin</button>
+                </div>
+                <p style={{ color: '#aaa', fontSize: '14px', marginTop: '15px' }}>⏰ KADALUARSA: {tokenResult.expiryHuman}</p>
+                {tokenResult.profile && (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginTop: '15px', fontSize: '14px' }}>
+                    <div><span style={{ color: '#888' }}>Negara:</span> {tokenResult.profile.country}</div>
+                    <div><span style={{ color: '#888' }}>Paket:</span> {tokenResult.profile.plan}</div>
+                    <div><span style={{ color: '#888' }}>Email:</span> {tokenResult.profile.email}</div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB: INFO */}
+        {activeTab === 'info' && (
+          <div style={{ background: '#1f1f1f', padding: '30px', borderRadius: '12px', color: '#ddd' }}>
+            <h2 style={{ color: '#fff', marginTop: 0 }}>PANDUAN PENGGUNAAN</h2>
+
+            <h3 style={{ color: '#e50914' }}>Apa itu NFToken?</h3>
+            <p>NFToken (Netflix Token) adalah tautan khusus yang memungkinkan akses instan ke akun Netflix tanpa perlu memasukkan email dan password. Cukup buka tautan di perangkat yang diinginkan, dan Anda akan langsung masuk ke akun Netflix.</p>
+
+            <h3 style={{ color: '#e50914' }}>⚡ Fitur yang Tersedia</h3>
+            <ul>
+              <li><strong>Auto Generate</strong> — Generate 3 link sekaligus (PC, Android, TV) dari cookie yang tersimpan.</li>
+              <li><strong>Converter</strong> — Konversi cookie manual (JSON, Object, Raw String) menjadi NFToken.</li>
+              <li><strong>Netscape Converter</strong> — Konversi cookie format Netscape (.txt) ke Raw Cookie, lalu generate token.</li>
+            </ul>
+
+            <h3 style={{ color: '#e50914' }}>Cara Mendapatkan Cookie dengan Cookie-Editor</h3>
+            <ol>
+              <li>Instal Ekstensi Cookie-Editor (Chrome, Firefox, Edge).</li>
+              <li>Login ke Netflix.</li>
+              <li>Buka Cookie-Editor, klik "Export" dan pilih format JSON/Netscape/Header String.</li>
+              <li>Tempelkan hasil ekspor ke tab yang sesuai di NFTOKEN.</li>
+            </ol>
+            <p style={{ fontSize: '12px', color: '#666', marginTop: '20px' }}>Tips: Pastikan Anda menggunakan cookie milik sendiri. Menggunakan cookie orang lain adalah ilegal.</p>
+          </div>
+        )}
+
+        {/* FOOTER */}
+        <footer style={{ textAlign: 'center', marginTop: '40px', color: '#555', fontSize: '12px' }}>
+          © 2026 NFTOKEN
+        </footer>
       </div>
-    </div>
+    </>
   );
 }
