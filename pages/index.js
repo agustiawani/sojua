@@ -305,7 +305,7 @@ export default function Home() {
           style={{
             position: 'fixed', inset: 0, 
             background: 'rgba(0, 0, 0, 0.75)', 
-            backdropFilter: 'blur(5px)', // Efek blur kaca
+            backdropFilter: 'blur(5px)',
             display: 'flex', alignItems: 'center', justifyContent: 'center', 
             zIndex: 2000, padding: '20px'
           }} 
@@ -327,7 +327,6 @@ export default function Home() {
             }} 
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Tombol Close X */}
             <button 
               onClick={closePopup}
               style={{
@@ -339,7 +338,6 @@ export default function Home() {
               ✕
             </button>
 
-            {/* Ikon Gembok/Security (Opsional) */}
             <div style={{ fontSize: '40px', marginBottom: '10px' }}>🔐</div>
 
             <h2 style={{ 
@@ -369,7 +367,6 @@ export default function Home() {
               </ul>
             </div>
 
-            {/* Tombol-Tombol Sosial Media */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <a
                 href="https://whatsapp.com/channel/0029VbDTbWUD8SE7nkyNsd33"
@@ -446,7 +443,7 @@ export default function Home() {
         {activeTab === 'auto' && (
           <div style={{ background: '#1f1f1f', padding: '30px', borderRadius: '12px' }}>
             <h2 style={{ color: '#fff', marginTop: 0 }}>⚡ GENERATE Link NFToken</h2>
-            <p style={{ color: '#aaa' }}>Klik tombol di bawah untuk mendapatkan link NFToken atau Akun Netflix Gratis.</p>
+            <p style={{ color: '#aaa' }}>Klik tombol di bawah untuk mendapatkan link NFToken atau Akun Netflix Gratis!</p>
             <button
               onClick={handleAutoGenerate}
               disabled={autoGenLoading}
@@ -474,7 +471,6 @@ export default function Home() {
                   <p style={{ color: '#aaa' }}>{autoGenResult.profile?.country || '-'} • {autoGenResult.profile?.plan || '-'}</p>
                 )}
 
-                {/* 3 LINK CARD */}
                 <div style={{ display: 'grid', gap: '15px', marginTop: '20px' }}>
                   {/* PC */}
                   <div style={{ background: '#2a2a2a', padding: '15px', borderRadius: '8px' }}>
@@ -554,7 +550,12 @@ export default function Home() {
                     <p style={{ color: '#aaa' }}>Memuat screenshot...</p>
                   ) : screenshotUrl ? (
                     <div>
-                      <img src={screenshotUrl} alt="Netflix Account Preview" style={{ width: '100%', borderRadius: '8px' }} onError={() => { setScreenshotUrl(''); }} 
+                      <img 
+                        src={screenshotUrl} 
+                        alt="Netflix Account Preview" 
+                        style={{ width: '100%', borderRadius: '8px' }} 
+                        onError={() => { setScreenshotUrl(''); }} 
+                      />
                     </div>
                   ) : (
                     <p style={{ color: '#aaa' }}>Preview tidak tersedia</p>
