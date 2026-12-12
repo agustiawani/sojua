@@ -173,16 +173,18 @@ export default function Home() {
       });
       if (data.success) {
         setAutoGenResult(data);
-        showToast('✅ 3 link berhasil di-generate!', 'success');
-        if (data.links && data.links.pc) {
+        showToast('✅ Link berhasil di-generate!', 'success');
+        
+        // Ambil URL untuk screenshot (mendukung format links.pc ataupun url)
+        const targetUrl = data.links?.pc || data.url;
+        if (targetUrl) {
           setScreenshotLoading(true);
           try {
-            const encodedUrl = encodeURIComponent(data.links.pc);
+            const encodedUrl = encodeURIComponent(targetUrl);
             const ssUrl = `https://api.siputzx.my.id/api/tools/ssweb?url=${encodedUrl}&device=desktop&theme=dark&fullPage=true`;
             setScreenshotUrl(ssUrl);
           } catch (err) {
             console.error('Gagal generate screenshot:', err);
-            showToast('⚠️ Gagal memuat screenshot', 'error');
           } finally {
             setScreenshotLoading(false);
           }
@@ -299,7 +301,7 @@ export default function Home() {
               <li>✅ Gratis & Tanpa Batas</li>
             </ul>
             <a
-              href="https://whatsapp.com/channel/..."
+              href="https://whatsapp.com/channel/..." // Ganti dengan link WA Anda
               target="_blank"
               rel="noreferrer"
               style={{
@@ -320,9 +322,6 @@ export default function Home() {
             >
               Nanti Saja
             </button>
-            <p style={{ fontSize: '12px', color: '#666', marginTop: '20px' }}>
-              ✨ Semua gratis, dari rakyat untuk rakyat!
-            </p>
           </div>
         </div>
       )}
@@ -359,7 +358,7 @@ export default function Home() {
         {activeTab === 'auto' && (
           <div style={{ background: '#1f1f1f', padding: '30px', borderRadius: '12px' }}>
             <h2 style={{ color: '#fff', marginTop: 0 }}>⚡ GENERATE Link NFToken</h2>
-            <p style={{ color: '#aaa' }}>Klik tombol di bawah untuk mendapatkan link NFToken Support PC, Android, TV</p>
+            <p style={{ color: '#aaa' }}>Klik tombol di bawah untuk mendapatkan link NFToken otomatis yang bebas Hold Pay.</p>
             <button
               onClick={handleAutoGenerate}
               disabled={autoGenLoading}
@@ -370,7 +369,7 @@ export default function Home() {
                 opacity: autoGenLoading ? 0.6 : 1
               }}
             >
-              {autoGenLoading ? 'Memproses...' : '⚡ Generate'}
+              {autoGenLoading ? 'Mencari Akun Valid...' : '⚡ Generate'}
             </button>
 
             {autoGenError && (
@@ -382,21 +381,21 @@ export default function Home() {
             {autoGenResult && (
               <div style={{ marginTop: '20px' }}>
                 <h3 style={{ color: '#4ade80' }}>✅ SUKSES!</h3>
-                <p style={{ color: '#aaa' }}>⏰ KADALUARSA: {autoGenResult.expiry}</p>
+                <p style={{ color: '#aaa' }}>⏰ KADALUARSA: {autoGenResult.expiryHuman || autoGenResult.expiry || 'Tidak diketahui'}</p>
                 {autoGenResult.profile && (
-                  <p style={{ color: '#aaa' }}>{autoGenResult.profile.country} • {autoGenResult.profile.plan}</p>
+                  <p style={{ color: '#aaa' }}>{autoGenResult.profile?.country || '-'} • {autoGenResult.profile?.plan || '-'}</p>
                 )}
 
-                {/* 3 LINK CARD */}
+                {/* 3 LINK CARD - MENGGUNAKAN OPTIONAL CHAINING AGAR TIDAK CRASH */}
                 <div style={{ display: 'grid', gap: '15px', marginTop: '20px' }}>
                   {/* PC */}
                   <div style={{ background: '#2a2a2a', padding: '15px', borderRadius: '8px' }}>
                     <strong style={{ color: '#aaa' }}>🖥️ PC / Browser</strong>
                     <div style={{ wordBreak: 'break-all', fontSize: '12px', marginTop: '8px', color: '#ddd' }}>
-                      {autoGenResult.links.pc}
+                      {autoGenResult.links?.pc || autoGenResult.url || 'Link tidak tersedia'}
                     </div>
                     <button
-                      onClick={() => copyToClipboard(autoGenResult.links.pc, 'Link PC')}
+                      onClick={() => copyToClipboard(autoGenResult.links?.pc || autoGenResult.url, 'Link PC')}
                       style={{ marginTop: '10px', background: '#444', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer' }}
                     >
                       Salin
@@ -406,10 +405,10 @@ export default function Home() {
                   <div style={{ background: '#2a2a2a', padding: '15px', borderRadius: '8px' }}>
                     <strong style={{ color: '#aaa' }}>📱 Android</strong>
                     <div style={{ wordBreak: 'break-all', fontSize: '12px', marginTop: '8px', color: '#ddd' }}>
-                      {autoGenResult.links.android}
+                      {autoGenResult.links?.android || autoGenResult.url || 'Link tidak tersedia'}
                     </div>
                     <button
-                      onClick={() => copyToClipboard(autoGenResult.links.android, 'Link Android')}
+                      onClick={() => copyToClipboard(autoGenResult.links?.android || autoGenResult.url, 'Link Android')}
                       style={{ marginTop: '10px', background: '#444', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer' }}
                     >
                       Salin
@@ -419,10 +418,10 @@ export default function Home() {
                   <div style={{ background: '#2a2a2a', padding: '15px', borderRadius: '8px' }}>
                     <strong style={{ color: '#aaa' }}>📺 TV</strong>
                     <div style={{ wordBreak: 'break-all', fontSize: '12px', marginTop: '8px', color: '#ddd' }}>
-                      {autoGenResult.links.tv}
+                      {autoGenResult.links?.tv || autoGenResult.url || 'Link tidak tersedia'}
                     </div>
                     <button
-                      onClick={() => copyToClipboard(autoGenResult.links.tv, 'Link TV')}
+                      onClick={() => copyToClipboard(autoGenResult.links?.tv || autoGenResult.url, 'Link TV')}
                       style={{ marginTop: '10px', background: '#444', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer' }}
                     >
                       Salin
@@ -437,11 +436,11 @@ export default function Home() {
                     <p style={{ color: '#aaa' }}>Memuat screenshot...</p>
                   ) : screenshotUrl ? (
                     <div>
-                      <img src={screenshotUrl} alt="Netflix Account Preview" style={{ width: '100%', borderRadius: '8px' }} onError={() => { setScreenshotUrl(''); showToast('⚠️ Gagal memuat screenshot', 'error'); }} />
+                      <img src={screenshotUrl} alt="Netflix Account Preview" style={{ width: '100%', borderRadius: '8px' }} onError={() => { setScreenshotUrl(''); }} />
                       <a href={screenshotUrl} target="_blank" rel="noreferrer" style={{ color: '#60a5fa', fontSize: '12px' }}>Buka gambar baru</a>
                     </div>
                   ) : (
-                    <p style={{ color: '#aaa' }}>Tidak ada preview tersedia</p>
+                    <p style={{ color: '#aaa' }}>Preview tidak tersedia</p>
                   )}
                 </div>
               </div>
@@ -507,7 +506,7 @@ export default function Home() {
                   <span>{result.url}</span>
                   <button onClick={() => copyToClipboard(result.url, 'Link')} style={{ background: '#444', color: '#fff', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', marginLeft: '10px' }}>Salin</button>
                 </div>
-                <p style={{ color: '#aaa', fontSize: '14px', marginTop: '15px' }}>⏰ KADALUARSA: {result.expiryHuman}</p>
+                <p style={{ color: '#aaa', fontSize: '14px', marginTop: '15px' }}>⏰ KADALUARSA: {result.expiryHuman || 'Tidak diketahui'}</p>
                 <p style={{ color: '#aaa', fontSize: '14px' }}>TOKEN</p>
                 <div style={{ wordBreak: 'break-all', background: '#000', padding: '10px', borderRadius: '6px', fontSize: '12px', color: '#ddd', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <code>{result.token}</code>
@@ -515,10 +514,10 @@ export default function Home() {
                 </div>
                 {result.profile && (
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginTop: '15px', fontSize: '14px' }}>
-                    <div><span style={{ color: '#888' }}>Negara:</span> {result.profile.country}</div>
-                    <div><span style={{ color: '#888' }}>Mata Uang:</span> {result.profile.currency}</div>
-                    <div><span style={{ color: '#888' }}>Paket:</span> {result.profile.plan}</div>
-                    <div><span style={{ color: '#888' }}>Email:</span> {result.profile.email}</div>
+                    <div><span style={{ color: '#888' }}>Negara:</span> {result.profile.country || '-'}</div>
+                    <div><span style={{ color: '#888' }}>Mata Uang:</span> {result.profile.currency || '-'}</div>
+                    <div><span style={{ color: '#888' }}>Paket:</span> {result.profile.plan || '-'}</div>
+                    <div><span style={{ color: '#888' }}>Email:</span> {result.profile.email || '-'}</div>
                   </div>
                 )}
               </div>
@@ -568,12 +567,12 @@ export default function Home() {
                   <span>{tokenResult.url}</span>
                   <button onClick={() => copyToClipboard(tokenResult.url, 'Link')} style={{ background: '#444', color: '#fff', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', marginLeft: '10px' }}>Salin</button>
                 </div>
-                <p style={{ color: '#aaa', fontSize: '14px', marginTop: '15px' }}>⏰ KADALUARSA: {tokenResult.expiryHuman}</p>
+                <p style={{ color: '#aaa', fontSize: '14px', marginTop: '15px' }}>⏰ KADALUARSA: {tokenResult.expiryHuman || 'Tidak diketahui'}</p>
                 {tokenResult.profile && (
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginTop: '15px', fontSize: '14px' }}>
-                    <div><span style={{ color: '#888' }}>Negara:</span> {tokenResult.profile.country}</div>
-                    <div><span style={{ color: '#888' }}>Paket:</span> {tokenResult.profile.plan}</div>
-                    <div><span style={{ color: '#888' }}>Email:</span> {tokenResult.profile.email}</div>
+                    <div><span style={{ color: '#888' }}>Negara:</span> {tokenResult.profile.country || '-'}</div>
+                    <div><span style={{ color: '#888' }}>Paket:</span> {tokenResult.profile.plan || '-'}</div>
+                    <div><span style={{ color: '#888' }}>Email:</span> {tokenResult.profile.email || '-'}</div>
                   </div>
                 )}
               </div>
@@ -591,7 +590,7 @@ export default function Home() {
 
             <h3 style={{ color: '#e50914' }}>⚡ Fitur yang Tersedia</h3>
             <ul>
-              <li><strong>Auto Generate</strong> — Generate 3 link sekaligus (PC, Android, TV) dari cookie yang tersimpan.</li>
+              <li><strong>Auto Generate</strong> — Generate link dari database yang tersedia (anti Hold Pay).</li>
               <li><strong>Converter</strong> — Konversi cookie manual (JSON, Object, Raw String) menjadi NFToken.</li>
               <li><strong>Netscape Converter</strong> — Konversi cookie format Netscape (.txt) ke Raw Cookie, lalu generate token.</li>
             </ul>
@@ -603,7 +602,6 @@ export default function Home() {
               <li>Buka Cookie-Editor, klik "Export" dan pilih format JSON/Netscape/Header String.</li>
               <li>Tempelkan hasil ekspor ke tab yang sesuai di NFTOKEN.</li>
             </ol>
-            <p style={{ fontSize: '12px', color: '#666', marginTop: '20px' }}>Tips: Pastikan Anda menggunakan cookie milik sendiri. Menggunakan cookie orang lain adalah ilegal.</p>
           </div>
         )}
 
