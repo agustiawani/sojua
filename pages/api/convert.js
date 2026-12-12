@@ -1,6 +1,4 @@
 // pages/api/convert.js
-// Mendukung dua jenis data: Cookie dan Token langsung
-
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -11,13 +9,8 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Cookie atau Token string is required' });
   }
 
-  // =====================================================
-  // CEK APAKAH INPUT ADALAH TOKEN LANGSUNG
-  // =====================================================
   const isToken = !cookie.includes('NetflixId=') && !cookie.includes('SecureNetflixId=');
-
   if (isToken) {
-    console.log('[Convert] ✅ Mendeteksi token langsung');
     return res.status(200).json({
       success: true,
       token: cookie.trim(),
@@ -28,19 +21,45 @@ export default async function handler(req, res) {
     });
   }
 
-  // =====================================================
-  // JIKA INPUT ADALAH COOKIE, PROSES SEPERTI BIASA
-  // =====================================================
   if (!cookie.includes('NetflixId=')) {
     return res.status(400).json({ error: 'Cookie tidak valid: tidak ditemukan NetflixId' });
   }
 
-  console.log('[Convert] 🔑 Mendeteksi cookie, mencoba generate...');
+  // =====================================================
+  // FUNGSI CEK HOLD PAY (REAL-TIME)
+  // =====================================================
+  async function checkHoldPay(cookieStr) {
+    try {
+      const resp = await fetch('https://www.netflix.com/browse', {
+        headers: {
+          Cookie: cookieStr.trim(),
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+        redirect: 'follow',
+        signal: AbortSignal.timeout(5000), // Batas waktu 5 detik
+      });
+      const html = (await resp.text()).toLowerCase();
+      const holdKeywords = [
+        'update your payment information',
+        'unable to process your last payment',
+        'perbarui informasi pembayaran',
+        'add a payment method',
+        'your account is on hold',
+        'akun anda ditangguhkan',
+      ];
+      return holdKeywords.some((kw) => html.includes(kw));
+    } catch {
+      return false; // Jika timeout/gagal, biarkan lolos agar tidak memblokir akun valid
+    }
+  }
+  // =====================================================
 
   const API_URL = 'https://ios.prod.ftl.netflix.com/iosui/user/15.48';
+  
+  // Parameter dan Header API Netflix (Sama seperti aslinya)
   const QUERY_PARAMS = {
     appVersion: '15.48.1',
-    config: '{"gamesInTrailersEnabled":"false","isTrailersEvidenceEnabled":"false","cdsMyListSortEnabled":"true","kidsBillboardEnabled":"true","addHorizontalBoxArtToVideoSummariesEnabled":"false","skOverlayTestEnabled":"false","homeFeedTestTVMovieListsEnabled":"false","baselineOnIpadEnabled":"true","trailersVideoIdLoggingFixEnabled":"true","postPlayPreviewsEnabled":"false","bypassContextualAssetsEnabled":"false","roarEnabled":"false","useSeason1AltLabelEnabled":"false","disableCDSSearchPaginationSectionKinds":["searchVideoCarousel"],"cdsSearchHorizontalPaginationEnabled":"true","searchPreQueryGamesEnabled":"true","kidsMyListEnabled":"true","billboardEnabled":"true","useCDSGalleryEnabled":"true","contentWarningEnabled":"true","videosInPopularGamesEnabled":"true","avifFormatEnabled":"false","sharksEnabled":"true"}',
     device_type: 'NFAPPL-02-',
     esn: 'NFAPPL-02-IPHONE8%3D1-PXA-02026U9VV5O8AUKEAEO8PUJETCGDD4PQRI9DEB3MDLEMD0EACM4CS78LMD334MN3MQ3NMJ8SU9O9MVGS6BJCURM1PH1MUTGDPF4S4200',
     idiom: 'phone',
@@ -48,7 +67,6 @@ export default async function handler(req, res) {
     isTablet: 'false',
     languages: 'en-US',
     locale: 'en-US',
-    maxDeviceWidth: '375',
     model: 'saget',
     modelType: 'IPHONE8-1',
     odpAware: 'true',
@@ -72,9 +90,6 @@ export default async function handler(req, res) {
     'x-netflix.client.appversion': '15.48.1',
     'x-netflix.context.max-device-width': '375',
     'x-netflix.context.ab-tests': '',
-    'x-netflix.tracing.cl.useractionid': '4DC655F2-9C3C-4343-8229-CA1B003C3053',
-    'x-netflix.client.type': 'argo',
-    'x-netflix.client.ftl.esn': 'NFAPPL-02-IPHONE8=1-PXA-02026U9VV5O8AUKEAEO8PUJETCGDD4PQRI9DEB3MDLEMD0EACM4CS78LMD334MN3MQ3NMJ8SU9O9MVGS6BJCURM1PH1MUTGDPF4S4200',
     'x-netflix.context.locales': 'en-US',
     'x-netflix.context.top-level-uuid': '90AFE39F-ADF1-4D8A-B33E-528730990FE3',
     'x-netflix.client.iosversion': '15.8.5',
@@ -86,83 +101,37 @@ export default async function handler(req, res) {
     'x-netflix.argo.nfnsm': '9',
     'x-netflix.context.pixel-density': '2.0',
     'x-netflix.request.toplevel.uuid': '90AFE39F-ADF1-4D8A-B33E-528730990FE3',
-    'x-netflix.request.client.timezoneid': 'Asia/Dhaka',
-  };
-
-  const url = new URL(API_URL);
-  Object.entries(QUERY_PARAMS).forEach(([key, value]) => {
-    url.searchParams.append(key, value);
-  });
-
-  const headers = {
-    ...BASE_HEADERS,
-    Cookie: cookie.trim(),
+    'x-netflix.request.client.timezoneid': 'Asia/Jakarta',
   };
 
   try {
+    const url = new URL(API_URL);
+    Object.entries(QUERY_PARAMS).forEach(([k, v]) => url.searchParams.append(k, v));
+    
+    // 1. Tembak API Mobile untuk dapat Token
     const response = await fetch(url.toString(), {
       method: 'GET',
-      headers,
+      headers: { ...BASE_HEADERS, Cookie: cookie.trim() },
       signal: AbortSignal.timeout(10000),
     });
-
-    if (!response.ok) {
-      let errorText = await response.text();
-      let errorJson = null;
-      try {
-        errorJson = JSON.parse(errorText);
-      } catch (_) {}
-      return res.status(response.status).json({
-        error: `HTTP Error ${response.status}`,
-        detail: errorJson || errorText,
-      });
-    }
-
+    
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
-    const tokenData = data?.value?.account?.token?.default || {};
-    const token = tokenData.token;
-    const expires = tokenData.expires;
+    const token = data?.value?.account?.token?.default?.token;
+    
+    if (!token) throw new Error('Token tidak ditemukan (Cookie Mati)');
 
-    if (!token) {
-      return res.status(200).json({
-        success: false,
-        message: 'Token tidak ditemukan. Cookie mungkin sudah kadaluarsa atau tidak valid.',
-        debug: data,
+    // 2. Cek apakah akun ini Hold Pay
+    const isHold = await checkHoldPay(cookie);
+    if (isHold) {
+      return res.status(403).json({ 
+        success: false, 
+        error: 'Akun ini sedang HOLD PAY (Tagihan belum dibayar).' 
       });
     }
 
-    let profileInfo = null;
-    try {
-      const profileUrl = new URL('https://ios.prod.ftl.netflix.com/iosui/profiles/current');
-      profileUrl.searchParams.append('appVersion', '15.48.1');
-      profileUrl.searchParams.append('esn', QUERY_PARAMS.esn);
-      profileUrl.searchParams.append('model', 'saget');
-      profileUrl.searchParams.append('modelType', 'IPHONE8-1');
-      profileUrl.searchParams.append('device_type', 'NFAPPL-02-');
-      profileUrl.searchParams.append('iosVersion', '15.8.5');
-
-      const profileHeaders = {
-        ...BASE_HEADERS,
-        Cookie: cookie.trim(),
-      };
-      const profileRes = await fetch(profileUrl.toString(), {
-        method: 'GET',
-        headers: profileHeaders,
-      });
-      if (profileRes.ok) {
-        const profileData = await profileRes.json();
-        const account = profileData?.value?.account;
-        if (account) {
-          profileInfo = {
-            country: account.country || 'Tidak diketahui',
-            currency: account.currency || 'Tidak diketahui',
-            plan: account.plan || 'Tidak diketahui',
-            email: account.email || 'Tidak diketahui',
-          };
-        }
-      }
-    } catch (_) {}
-
+    // 3. Jika lolos, kembalikan Token
+    const expires = data?.value?.account?.token?.default?.expires;
     let expiryDate = null;
     if (expires) {
       if (typeof expires === 'number' && expires.toString().length === 13) {
@@ -178,18 +147,14 @@ export default async function handler(req, res) {
       success: true,
       token,
       url: `https://netflix.com/?nftoken=${token}`,
-      expires: expiryDate ? expiryDate.toISOString() : null,
-      expiryHuman: expiryDate
-        ? expiryDate.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })
-        : 'Tidak diketahui',
-      profile: profileInfo,
+      expiryHuman: expiryDate ? expiryDate.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) : 'Tidak diketahui',
+      profile: {
+        country: data?.value?.account?.country || 'Tidak diketahui',
+        plan: data?.value?.account?.plan || 'Tidak diketahui',
+      },
       type: 'cookie',
     });
   } catch (error) {
-    console.error('[Convert] Error:', error);
-    return res.status(500).json({
-      error: 'Terjadi kesalahan server',
-      detail: error.message,
-    });
+    return res.status(500).json({ error: error.message });
   }
 }
