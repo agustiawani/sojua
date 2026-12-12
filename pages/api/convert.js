@@ -9,6 +9,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Cookie atau Token string is required' });
   }
 
+  // Deteksi jika user memasukkan Token langsung (bukan cookie)
   const isToken = !cookie.includes('NetflixId=') && !cookie.includes('SecureNetflixId=');
   if (isToken) {
     return res.status(200).json({
@@ -26,9 +27,12 @@ export default async function handler(req, res) {
   }
 
   // =====================================================
-  // FUNGSI CEK HOLD PAY (REAL-TIME)
+  // FUNGSI CEK HOLD PAY (Menggunakan AbortController)
   // =====================================================
   async function checkHoldPay(cookieStr) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
+    
     try {
       const resp = await fetch('https://www.netflix.com/browse', {
         headers: {
@@ -37,7 +41,7 @@ export default async function handler(req, res) {
           'Accept-Language': 'en-US,en;q=0.9',
         },
         redirect: 'follow',
-        signal: AbortSignal.timeout(5000), // Batas waktu 5 detik
+        signal: controller.signal,
       });
       const html = (await resp.text()).toLowerCase();
       const holdKeywords = [
@@ -49,15 +53,15 @@ export default async function handler(req, res) {
         'akun anda ditangguhkan',
       ];
       return holdKeywords.some((kw) => html.includes(kw));
-    } catch {
-      return false; // Jika timeout/gagal, biarkan lolos agar tidak memblokir akun valid
+    } catch (e) {
+      return false; // Jika timeout/gagal, anggap bukan hold pay
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
   // =====================================================
 
   const API_URL = 'https://ios.prod.ftl.netflix.com/iosui/user/15.48';
-  
-  // Parameter dan Header API Netflix (Sama seperti aslinya)
   const QUERY_PARAMS = {
     appVersion: '15.48.1',
     device_type: 'NFAPPL-02-',
@@ -76,7 +80,6 @@ export default async function handler(req, res) {
     progressive: 'false',
     responseFormat: 'json',
   };
-
   const BASE_HEADERS = {
     'User-Agent': 'Argo/15.48.1 (iPhone; iOS 15.8.5; Scale/2.00)',
     'x-netflix.request.attempt': '1',
@@ -104,33 +107,37 @@ export default async function handler(req, res) {
     'x-netflix.request.client.timezoneid': 'Asia/Jakarta',
   };
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10000);
+
   try {
     const url = new URL(API_URL);
     Object.entries(QUERY_PARAMS).forEach(([k, v]) => url.searchParams.append(k, v));
     
-    // 1. Tembak API Mobile untuk dapat Token
+    // 1. Tembak API Mobile
     const response = await fetch(url.toString(), {
       method: 'GET',
       headers: { ...BASE_HEADERS, Cookie: cookie.trim() },
-      signal: AbortSignal.timeout(10000),
+      signal: controller.signal,
     });
     
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!response.ok) throw new Error(`Gagal terhubung ke Netflix (HTTP ${response.status})`);
+    
     const data = await response.json();
     const token = data?.value?.account?.token?.default?.token;
     
-    if (!token) throw new Error('Token tidak ditemukan (Cookie Mati)');
+    if (!token) throw new Error('Gagal generate token (Cookie mati / tidak valid)');
 
-    // 2. Cek apakah akun ini Hold Pay
+    // 2. Cek Hold Pay
     const isHold = await checkHoldPay(cookie);
     if (isHold) {
       return res.status(403).json({ 
         success: false, 
-        error: 'Akun ini sedang HOLD PAY (Tagihan belum dibayar).' 
+        error: 'Akun ini HOLD PAY (Tagihan belum dibayar). Silakan gunakan akun lain.' 
       });
     }
 
-    // 3. Jika lolos, kembalikan Token
+    // 3. Kembalikan hasil
     const expires = data?.value?.account?.token?.default?.expires;
     let expiryDate = null;
     if (expires) {
@@ -155,6 +162,11 @@ export default async function handler(req, res) {
       type: 'cookie',
     });
   } catch (error) {
+    if (error.name === 'AbortError') {
+      return res.status(504).json({ error: 'Koneksi ke Netflix Timeout. Coba lagi.' });
+    }
     return res.status(500).json({ error: error.message });
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
