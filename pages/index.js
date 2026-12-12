@@ -446,7 +446,7 @@ export default function Home() {
         {activeTab === 'auto' && (
           <div style={{ background: '#1f1f1f', padding: '30px', borderRadius: '12px' }}>
             <h2 style={{ color: '#fff', marginTop: 0 }}>⚡ GENERATE Link NFToken</h2>
-            <p style={{ color: '#aaa' }}>Klik tombol di bawah untuk mendapatkan link NFToken otomatis yang bebas Hold Pay.</p>
+            <p style={{ color: '#aaa' }}>Klik tombol di bawah untuk mendapatkan link NFToken atau Akun Netflix Gratis.</p>
             <button
               onClick={handleAutoGenerate}
               disabled={autoGenLoading}
@@ -469,7 +469,7 @@ export default function Home() {
             {autoGenResult && (
               <div style={{ marginTop: '20px' }}>
                 <h3 style={{ color: '#4ade80' }}>✅ SUKSES!</h3>
-                <p style={{ color: '#aaa' }}>⏰ KADALUARSA: {autoGenResult.expiryHuman || autoGenResult.expiry || 'Tidak diketahui'}</p>
+                <p style={{ color: '#aaa' }}>⏰ LINK KADALUARSA: {autoGenResult.expiryHuman || autoGenResult.expiry || 'Tidak diketahui'}</p>
                 {autoGenResult.profile && (
                   <p style={{ color: '#aaa' }}>{autoGenResult.profile?.country || '-'} • {autoGenResult.profile?.plan || '-'}</p>
                 )}
@@ -554,8 +554,7 @@ export default function Home() {
                     <p style={{ color: '#aaa' }}>Memuat screenshot...</p>
                   ) : screenshotUrl ? (
                     <div>
-                      <img src={screenshotUrl} alt="Netflix Account Preview" style={{ width: '100%', borderRadius: '8px' }} onError={() => { setScreenshotUrl(''); }} />
-                      <a href={screenshotUrl} target="_blank" rel="noreferrer" style={{ color: '#60a5fa', fontSize: '12px' }}>Buka gambar baru</a>
+                      <img src={screenshotUrl} alt="Netflix Account Preview" style={{ width: '100%', borderRadius: '8px' }} onError={() => { setScreenshotUrl(''); }} 
                     </div>
                   ) : (
                     <p style={{ color: '#aaa' }}>Preview tidak tersedia</p>
@@ -624,7 +623,7 @@ export default function Home() {
                   <span>{result.url}</span>
                   <button onClick={() => copyToClipboard(result.url, 'Link')} style={{ background: '#444', color: '#fff', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', marginLeft: '10px' }}>Salin</button>
                 </div>
-                <p style={{ color: '#aaa', fontSize: '14px', marginTop: '15px' }}>⏰ KADALUARSA: {result.expiryHuman || 'Tidak diketahui'}</p>
+                <p style={{ color: '#aaa', fontSize: '14px', marginTop: '15px' }}>⏰ LINK KADALUARSA: {result.expiryHuman || 'Tidak diketahui'}</p>
                 <p style={{ color: '#aaa', fontSize: '14px' }}>TOKEN</p>
                 <div style={{ wordBreak: 'break-all', background: '#000', padding: '10px', borderRadius: '6px', fontSize: '12px', color: '#ddd', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <code>{result.token}</code>
@@ -685,7 +684,7 @@ export default function Home() {
                   <span>{tokenResult.url}</span>
                   <button onClick={() => copyToClipboard(tokenResult.url, 'Link')} style={{ background: '#444', color: '#fff', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', marginLeft: '10px' }}>Salin</button>
                 </div>
-                <p style={{ color: '#aaa', fontSize: '14px', marginTop: '15px' }}>⏰ KADALUARSA: {tokenResult.expiryHuman || 'Tidak diketahui'}</p>
+                <p style={{ color: '#aaa', fontSize: '14px', marginTop: '15px' }}>⏰ LINK KADALUARSA: {tokenResult.expiryHuman || 'Tidak diketahui'}</p>
                 {tokenResult.profile && (
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginTop: '15px', fontSize: '14px' }}>
                     <div><span style={{ color: '#888' }}>Negara:</span> {tokenResult.profile.country || '-'}</div>
