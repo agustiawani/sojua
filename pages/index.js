@@ -48,7 +48,7 @@ export default function Home() {
 
   // ===== CEK APAKAH POPUP PERNAH DITAMPILKAN =====
   useEffect(() => {
-    const hasSeenPopup = localStorage.getItem('nftoken_popup_seen');
+    const hasSeenPopup = localStorage.getItem('nftoken_popup_seen_v2');
     if (!hasSeenPopup) {
       setTimeout(() => {
         setShowPopup(true);
@@ -58,7 +58,7 @@ export default function Home() {
 
   const closePopup = () => {
     setShowPopup(false);
-    localStorage.setItem('nftoken_popup_seen', 'true');
+    localStorage.setItem('nftoken_popup_seen_v2', 'true');
   };
 
   // ===== LOAD DARI LOCALSTORAGE =====
@@ -175,7 +175,6 @@ export default function Home() {
         setAutoGenResult(data);
         showToast('✅ Link berhasil di-generate!', 'success');
         
-        // Ambil URL untuk screenshot (mendukung format links.pc ataupun url)
         const targetUrl = data.links?.pc || data.url;
         if (targetUrl) {
           setScreenshotLoading(true);
@@ -269,6 +268,22 @@ export default function Home() {
       <Head>
         <title>NFTOKEN - Netflix Cookie Converter</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <style>{`
+          @keyframes slideUp {
+            from { opacity: 0; transform: translateY(30px) scale(0.95); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+          }
+          @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+          }
+          .popup-overlay {
+            animation: fadeIn 0.3s ease-out forwards;
+          }
+          .popup-content {
+            animation: slideUp 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+          }
+        `}</style>
       </Head>
 
       {/* TOAST */}
@@ -283,41 +298,114 @@ export default function Home() {
         </div>
       )}
 
-      {/* POPUP SELAMAT DATANG */}
+      {/* POPUP SELAMAT DATANG (DESAIN BARU) */}
       {showPopup && (
-        <div style={{
-          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2000
-        }} onClick={closePopup}>
-          <div style={{
-            background: '#1f1f1f', padding: '30px', borderRadius: '16px',
-            maxWidth: '400px', width: '90%', textAlign: 'center', color: '#fff'
-          }} onClick={(e) => e.stopPropagation()}>
-            <h2 style={{ color: '#e50914', marginTop: 0 }}>Selamat Datang di NFTOKEN!</h2>
-            <p>Dapatkan cookie premium dan akun Netflix gratis setiap hari melalui channel resmi kami!</p>
-            <ul style={{ textAlign: 'left', margin: '20px 0', paddingLeft: '20px' }}>
-              <li>✅ Cookie Premium Harian</li>
-              <li>✅ Update Tools Terbaru</li>
-              <li>✅ Gratis & Tanpa Batas</li>
-            </ul>
-            <a
-              href="https://whatsapp.com/channel/..." // Ganti dengan link WA Anda
-              target="_blank"
-              rel="noreferrer"
+        <div 
+          className="popup-overlay"
+          style={{
+            position: 'fixed', inset: 0, 
+            background: 'rgba(0, 0, 0, 0.75)', 
+            backdropFilter: 'blur(5px)', // Efek blur kaca
+            display: 'flex', alignItems: 'center', justifyContent: 'center', 
+            zIndex: 2000, padding: '20px'
+          }} 
+          onClick={closePopup}
+        >
+          <div 
+            className="popup-content"
+            style={{
+              background: 'linear-gradient(145deg, #222222, #111111)',
+              border: '1px solid #333',
+              padding: '30px 20px', 
+              borderRadius: '20px',
+              maxWidth: '420px', 
+              width: '100%', 
+              textAlign: 'center', 
+              color: '#fff',
+              boxShadow: '0 20px 40px rgba(0,0,0,0.6)',
+              position: 'relative'
+            }} 
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Tombol Close X */}
+            <button 
+              onClick={closePopup}
               style={{
-                display: 'block', background: '#25D366', color: '#fff',
-                padding: '12px', borderRadius: '8px', textDecoration: 'none',
-                fontWeight: 'bold', marginBottom: '10px'
+                position: 'absolute', top: '15px', right: '15px',
+                background: 'transparent', border: 'none', color: '#888',
+                fontSize: '20px', cursor: 'pointer', transition: 'color 0.2s'
               }}
             >
-              Gabung ke Channel WhatsApp
-            </a>
+              ✕
+            </button>
+
+            {/* Ikon Gembok/Security (Opsional) */}
+            <div style={{ fontSize: '40px', marginBottom: '10px' }}>🔐</div>
+
+            <h2 style={{ 
+              color: '#e50914', 
+              marginTop: 0, 
+              fontSize: '24px',
+              marginBottom: '10px'
+            }}>
+              Selamat Datang di NFTOKEN!
+            </h2>
+            
+            <p style={{ color: '#aaa', fontSize: '14px', lineHeight: '1.5', marginBottom: '20px' }}>
+              Tool gratis untuk generate Netflix NFToken. Dapatkan update akun premium & cookie terbaru setiap hari di channel resmi kami!
+            </p>
+
+            <div style={{ 
+              background: '#2a2a2a', 
+              padding: '15px', 
+              borderRadius: '12px', 
+              marginBottom: '25px',
+              textAlign: 'left'
+            }}>
+              <ul style={{ margin: 0, paddingLeft: '20px', color: '#ddd', fontSize: '13px', lineHeight: '1.8' }}>
+                <li>✅ <strong>Bebas Hold Pay</strong> (Sistem Filter Otomatis)</li>
+                <li>✅ <strong>Link Support</strong> PC, Android & TV</li>
+                <li>✅ <strong>100% Gratis</strong> Tanpa Batas</li>
+              </ul>
+            </div>
+
+            {/* Tombol-Tombol Sosial Media */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <a
+                href="https://whatsapp.com/channel/0029VbDTbWUD8SE7nkyNsd33"
+                target="_blank"
+                rel="noreferrer"
+                style={{
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px',
+                  background: '#25D366', color: '#fff', padding: '14px', 
+                  borderRadius: '10px', textDecoration: 'none', fontWeight: 'bold',
+                  boxShadow: '0 4px 15px rgba(37, 211, 102, 0.3)'
+                }}
+              >
+                <span style={{ fontSize: '20px' }}>📢</span> Gabung Channel WhatsApp
+              </a>
+              
+              <a
+                href="https://youtube.com/@cookiepremium-free?si=3ggAzkLxMfl-YHKf"
+                target="_blank"
+                rel="noreferrer"
+                style={{
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px',
+                  background: '#FF0000', color: '#fff', padding: '14px', 
+                  borderRadius: '10px', textDecoration: 'none', fontWeight: 'bold',
+                  boxShadow: '0 4px 15px rgba(255, 0, 0, 0.3)'
+                }}
+              >
+                <span style={{ fontSize: '20px' }}>▶️</span> Subscribe YouTube
+              </a>
+            </div>
+
             <button
               onClick={closePopup}
               style={{
-                background: 'transparent', border: '1px solid #555',
-                color: '#aaa', padding: '8px 16px', borderRadius: '6px',
-                cursor: 'pointer'
+                marginTop: '20px', background: 'transparent', border: 'none',
+                color: '#666', fontSize: '13px', cursor: 'pointer',
+                textDecoration: 'underline'
               }}
             >
               Nanti Saja
