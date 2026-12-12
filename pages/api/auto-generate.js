@@ -1,24 +1,11 @@
 // pages/api/auto-generate.js
-// Versi dengan rotasi acak dan hindari duplikasi beruntun
-
 import fs from 'fs';
 import path from 'path';
 
-// ===== GLOBAL BUFFER (untuk menghindari duplikasi beruntun) =====
-// Buffer ini akan diisi dengan ID item yang baru saja dipakai
-// Ukuran buffer = 5 (bisa disesuaikan)
-const RECENT_BUFFER_SIZE = 5;
-const recentItems = []; // akan diisi dengan indeks item yang baru dipakai
-
-// =====================================================
-// KONSTANTA
-// =====================================================
-const COOKIE_FILE = path.join(process.cwd(), 'data', 'cookies.json');
 const API_URL = 'https://ios.prod.ftl.netflix.com/iosui/user/15.48';
 
 const QUERY_PARAMS = {
   appVersion: '15.48.1',
-  config: '{"gamesInTrailersEnabled":"false","isTrailersEvidenceEnabled":"false","cdsMyListSortEnabled":"true","kidsBillboardEnabled":"true","addHorizontalBoxArtToVideoSummariesEnabled":"false","skOverlayTestEnabled":"false","homeFeedTestTVMovieListsEnabled":"false","baselineOnIpadEnabled":"true","trailersVideoIdLoggingFixEnabled":"true","postPlayPreviewsEnabled":"false","bypassContextualAssetsEnabled":"false","roarEnabled":"false","useSeason1AltLabelEnabled":"false","disableCDSSearchPaginationSectionKinds":["searchVideoCarousel"],"cdsSearchHorizontalPaginationEnabled":"true","searchPreQueryGamesEnabled":"true","kidsMyListEnabled":"true","billboardEnabled":"true","useCDSGalleryEnabled":"true","contentWarningEnabled":"true","videosInPopularGamesEnabled":"true","avifFormatEnabled":"false","sharksEnabled":"true"}',
   device_type: 'NFAPPL-02-',
   esn: 'NFAPPL-02-IPHONE8%3D1-PXA-02026U9VV5O8AUKEAEO8PUJETCGDD4PQRI9DEB3MDLEMD0EACM4CS78LMD334MN3MQ3NMJ8SU9O9MVGS6BJCURM1PH1MUTGDPF4S4200',
   idiom: 'phone',
@@ -26,7 +13,6 @@ const QUERY_PARAMS = {
   isTablet: 'false',
   languages: 'en-US',
   locale: 'en-US',
-  maxDeviceWidth: '375',
   model: 'saget',
   modelType: 'IPHONE8-1',
   odpAware: 'true',
@@ -50,9 +36,6 @@ const BASE_HEADERS = {
   'x-netflix.client.appversion': '15.48.1',
   'x-netflix.context.max-device-width': '375',
   'x-netflix.context.ab-tests': '',
-  'x-netflix.tracing.cl.useractionid': '4DC655F2-9C3C-4343-8229-CA1B003C3053',
-  'x-netflix.client.type': 'argo',
-  'x-netflix.client.ftl.esn': 'NFAPPL-02-IPHONE8=1-PXA-02026U9VV5O8AUKEAEO8PUJETCGDD4PQRI9DEB3MDLEMD0EACM4CS78LMD334MN3MQ3NMJ8SU9O9MVGS6BJCURM1PH1MUTGDPF4S4200',
   'x-netflix.context.locales': 'en-US',
   'x-netflix.context.top-level-uuid': '90AFE39F-ADF1-4D8A-B33E-528730990FE3',
   'x-netflix.client.iosversion': '15.8.5',
@@ -64,34 +47,36 @@ const BASE_HEADERS = {
   'x-netflix.argo.nfnsm': '9',
   'x-netflix.context.pixel-density': '2.0',
   'x-netflix.request.toplevel.uuid': '90AFE39F-ADF1-4D8A-B33E-528730990FE3',
-  'x-netflix.request.client.timezoneid': 'Asia/Dhaka',
+  'x-netflix.request.client.timezoneid': 'Asia/Jakarta',
 };
 
 // =====================================================
-// FUNGSI BACA FILE
+// FUNGSI CEK HOLD PAY
 // =====================================================
-function readDataFile() {
+async function checkHoldPay(cookieStr) {
   try {
-    if (!fs.existsSync(COOKIE_FILE)) {
-      return [];
-    }
-    const content = fs.readFileSync(COOKIE_FILE, 'utf-8');
-    const parsed = JSON.parse(content);
-    if (Array.isArray(parsed)) {
-      return parsed;
-    }
-    return [];
-  } catch (error) {
-    console.error('[Read] Error:', error.message);
-    return [];
+    const resp = await fetch('https://www.netflix.com/browse', {
+      headers: {
+        Cookie: cookieStr.trim(),
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Accept-Language': 'en-US,en;q=0.9',
+      },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(5000), // Batas waktu 5 detik
+    });
+    const html = (await resp.text()).toLowerCase();
+    const holdKeywords = [
+      'update your payment information',
+      'unable to process your last payment',
+      'perbarui informasi pembayaran',
+      'add a payment method',
+      'your account is on hold',
+      'akun anda ditangguhkan',
+    ];
+    return holdKeywords.some((kw) => html.includes(kw));
+  } catch {
+    return false;
   }
-}
-
-// =====================================================
-// FUNGSI CEK APAKAH DATA ADALAH TOKEN
-// =====================================================
-function isToken(data) {
-  return !data.includes('NetflixId=') && !data.includes('SecureNetflixId=');
 }
 
 // =====================================================
@@ -100,32 +85,28 @@ function isToken(data) {
 async function generateTokenFromCookie(cookieStr) {
   try {
     const url = new URL(API_URL);
-    Object.entries(QUERY_PARAMS).forEach(([key, value]) => {
-      url.searchParams.append(key, value);
-    });
-
-    const headers = {
-      ...BASE_HEADERS,
-      Cookie: cookieStr.trim(),
-    };
-
+    Object.entries(QUERY_PARAMS).forEach(([k, v]) => url.searchParams.append(k, v));
+    
+    // 1. Tembak API Netflix
     const response = await fetch(url.toString(), {
       method: 'GET',
-      headers,
-      signal: AbortSignal.timeout(10000),
+      headers: { ...BASE_HEADERS, Cookie: cookieStr.trim() },
+      signal: AbortSignal.timeout(8000),
     });
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
-    }
-
+    
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
     const token = data?.value?.account?.token?.default?.token;
+    
+    if (!token) throw new Error('TOKEN_NOT_FOUND');
 
-    if (!token) {
-      throw new Error('Token tidak ditemukan');
+    // 2. Cek Hold Pay
+    const isHold = await checkHoldPay(cookieStr);
+    if (isHold) {
+      throw new Error('COOKIE_HOLD_PAY'); // Lemparkan error khusus
     }
 
+    // 3. Kembalikan data jika sukses
     const expires = data?.value?.account?.token?.default?.expires;
     let expiryDate = null;
     if (expires) {
@@ -141,6 +122,7 @@ async function generateTokenFromCookie(cookieStr) {
     return {
       success: true,
       token,
+      url: `https://netflix.com/?nftoken=${token}`,
       expiryHuman: expiryDate ? expiryDate.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) : 'Tidak diketahui',
       profile: {
         country: data?.value?.account?.country || 'Tidak diketahui',
@@ -148,132 +130,81 @@ async function generateTokenFromCookie(cookieStr) {
       },
     };
   } catch (error) {
-    throw new Error(error.message);
+    throw error;
   }
 }
 
 // =====================================================
-// FUNGSI MEMBUAT 3 LINK DARI SATU TOKEN
-// =====================================================
-function generateThreeLinks(token) {
-  return {
-    pc: `https://netflix.com/?nftoken=${token}`,
-    android: `https://netflix.com/unsupported?nftoken=${token}`,
-    tv: `https://netflix.com/tv2?nftoken=${token}`,
-  };
-}
-
-// =====================================================
-// HANDLER UTAMA
+// HANDLER UTAMA API
 // =====================================================
 export default async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  console.log('[Auto-Generate] ========================================');
-  console.log('[Auto-Generate] Memulai proses generate...');
-
   try {
-    // 1. Baca data
-    const items = readDataFile();
-    if (items.length === 0) {
-      return res.status(404).json({
-        success: false,
-        error: 'Tidak ada data tersedia. Tambahkan cookie atau token di data/cookies.json',
-      });
+    const filePath = path.join(process.cwd(), 'data', 'cookies.json');
+    if (!fs.existsSync(filePath)) {
+      return res.status(500).json({ error: 'Database cookies.json tidak ditemukan' });
     }
 
-    console.log(`[Auto-Generate] Total item: ${items.length}`);
+    const fileContents = fs.readFileSync(filePath, 'utf8');
+    const cookies = JSON.parse(fileContents);
 
-    // 2. Siapkan daftar indeks yang tersedia (tidak ada di recent buffer)
-    const availableIndices = [];
-    for (let i = 0; i < items.length; i++) {
-      if (!recentItems.includes(i)) {
-        availableIndices.push(i);
-      }
+    if (!Array.isArray(cookies) || cookies.length === 0) {
+      return res.status(404).json({ error: 'Tidak ada cookie di dalam database' });
     }
 
-    // Jika semua item ada di buffer (misal total item <= buffer size), maka abaikan buffer
-    const candidateIndices = availableIndices.length > 0 ? availableIndices : items.map((_, i) => i);
-
-    // 3. Acak dan coba (max 5 percobaan)
+    // Acak urutan cookie
+    const shuffled = [...cookies].sort(() => 0.5 - Math.random());
+    
+    // Maksimal coba 5 sampai 10 akun per request agar tidak timeout di Vercel
+    const maxAttempts = Math.min(10, shuffled.length);
     let lastError = null;
 
-    // Acak urutan candidateIndices
-    const shuffledCandidates = candidateIndices.sort(() => Math.random() - 0.5);
-
-    for (let attempt = 0; attempt < Math.min(5, shuffledCandidates.length); attempt++) {
-      const idx = shuffledCandidates[attempt];
-      const item = items[idx];
-      console.log(`[Auto-Generate] Percobaan ${attempt + 1}, item #${idx + 1}`);
+    for (let i = 0; i < maxAttempts; i++) {
+      const cookieItem = shuffled[i];
+      
+      // Pastikan string
+      const cookieStr = typeof cookieItem === 'object' ? JSON.stringify(cookieItem) : String(cookieItem);
+      
+      // Jika isinya token langsung, langsung kembalikan
+      if (!cookieStr.includes('NetflixId=')) {
+        return res.status(200).json({
+          success: true,
+          token: cookieStr.trim(),
+          url: `https://netflix.com/?nftoken=${cookieStr.trim()}`,
+          expiryHuman: 'Token Langsung',
+          type: 'token',
+        });
+      }
 
       try {
-        let result = null;
-        let isTokenItem = isToken(item);
+        console.log(`[Auto-Generate] Mencoba akun ke-${i + 1}...`);
+        const result = await generateTokenFromCookie(cookieStr);
+        
+        // Jika berhasil dan tidak error, kembalikan!
+        console.log(`[Auto-Generate] ✅ Sukses pada percobaan ke-${i + 1}`);
+        return res.status(200).json(result);
 
-        if (isTokenItem) {
-          // Token langsung
-          console.log('[Auto-Generate] ✅ Menggunakan token langsung');
-          const token = item.trim();
-          const links = generateThreeLinks(token);
-
-          // Tambahkan ke buffer recent
-          recentItems.push(idx);
-          if (recentItems.length > RECENT_BUFFER_SIZE) {
-            recentItems.shift(); // hapus yang paling lama
-          }
-
-          return res.status(200).json({
-            success: true,
-            token: token,
-            expiry: 'Token Langsung',
-            profile: null,
-            links: links,
-            type: 'token',
-          });
-        } else {
-          // Cookie -> generate token
-          console.log('[Auto-Generate] 🔑 Cookie, mencoba generate...');
-          result = await generateTokenFromCookie(item);
-
-          if (result && result.success) {
-            const links = generateThreeLinks(result.token);
-
-            // Tambahkan ke buffer recent
-            recentItems.push(idx);
-            if (recentItems.length > RECENT_BUFFER_SIZE) {
-              recentItems.shift();
-            }
-
-            return res.status(200).json({
-              success: true,
-              token: result.token,
-              expiry: result.expiryHuman,
-              profile: result.profile,
-              links: links,
-              type: 'cookie',
-            });
-          }
-        }
       } catch (error) {
+        if (error.message === 'COOKIE_HOLD_PAY') {
+          console.log(`[Auto-Generate] ⏭️ Akun ke-${i + 1} HOLD PAY, lanjut cari yang lain...`);
+        } else {
+          console.log(`[Auto-Generate] ❌ Akun ke-${i + 1} mati (${error.message}), lanjut...`);
+        }
         lastError = error;
-        console.log(`[Auto-Generate] ❌ Percobaan ${attempt + 1} gagal: ${error.message}`);
-        continue;
+        // Lanjut ke perulangan berikutnya
       }
     }
 
-    // Jika semua gagal
-    console.log('[Auto-Generate] ❌ Semua percobaan gagal');
-    return res.status(500).json({
-      success: false,
-      error: 'Gagal generate link. Coba lagi nanti.',
+    // Jika 10 percobaan semuanya gagal / hold pay
+    return res.status(503).json({ 
+      error: 'Gagal mendapatkan akun valid setelah beberapa percobaan. Semua akun yang dicoba mati atau Hold Pay.',
+      detail: lastError?.message 
     });
+
   } catch (error) {
-    console.error('[Auto-Generate] Error:', error.message);
-    return res.status(500).json({
-      success: false,
-      error: 'Gagal generate link. Coba lagi nanti.',
-    });
+    return res.status(500).json({ error: error.message });
   }
 }
