@@ -386,7 +386,7 @@ export default function Home() {
                   <p style={{ color: '#aaa' }}>{autoGenResult.profile?.country || '-'} • {autoGenResult.profile?.plan || '-'}</p>
                 )}
 
-                {/* 3 LINK CARD - MENGGUNAKAN OPTIONAL CHAINING AGAR TIDAK CRASH */}
+                {/* 3 LINK CARD */}
                 <div style={{ display: 'grid', gap: '15px', marginTop: '20px' }}>
                   {/* PC */}
                   <div style={{ background: '#2a2a2a', padding: '15px', borderRadius: '8px' }}>
@@ -394,12 +394,22 @@ export default function Home() {
                     <div style={{ wordBreak: 'break-all', fontSize: '12px', marginTop: '8px', color: '#ddd' }}>
                       {autoGenResult.links?.pc || autoGenResult.url || 'Link tidak tersedia'}
                     </div>
-                    <button
-                      onClick={() => copyToClipboard(autoGenResult.links?.pc || autoGenResult.url, 'Link PC')}
-                      style={{ marginTop: '10px', background: '#444', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer' }}
-                    >
-                      Salin
-                    </button>
+                    <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
+                      <button
+                        onClick={() => copyToClipboard(autoGenResult.links?.pc || autoGenResult.url, 'Link PC')}
+                        style={{ flex: 1, background: '#444', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}
+                      >
+                        Salin
+                      </button>
+                      <a
+                        href={autoGenResult.links?.pc || autoGenResult.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        style={{ flex: 1, background: '#e50914', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer', textAlign: 'center', textDecoration: 'none', fontWeight: 'bold', display: 'inline-block', boxSizing: 'border-box' }}
+                      >
+                        Buka
+                      </a>
+                    </div>
                   </div>
                   {/* Android */}
                   <div style={{ background: '#2a2a2a', padding: '15px', borderRadius: '8px' }}>
@@ -407,12 +417,22 @@ export default function Home() {
                     <div style={{ wordBreak: 'break-all', fontSize: '12px', marginTop: '8px', color: '#ddd' }}>
                       {autoGenResult.links?.android || autoGenResult.url || 'Link tidak tersedia'}
                     </div>
-                    <button
-                      onClick={() => copyToClipboard(autoGenResult.links?.android || autoGenResult.url, 'Link Android')}
-                      style={{ marginTop: '10px', background: '#444', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer' }}
-                    >
-                      Salin
-                    </button>
+                    <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
+                      <button
+                        onClick={() => copyToClipboard(autoGenResult.links?.android || autoGenResult.url, 'Link Android')}
+                        style={{ flex: 1, background: '#444', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}
+                      >
+                        Salin
+                      </button>
+                      <a
+                        href={autoGenResult.links?.android || autoGenResult.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        style={{ flex: 1, background: '#e50914', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer', textAlign: 'center', textDecoration: 'none', fontWeight: 'bold', display: 'inline-block', boxSizing: 'border-box' }}
+                      >
+                        Buka
+                      </a>
+                    </div>
                   </div>
                   {/* TV */}
                   <div style={{ background: '#2a2a2a', padding: '15px', borderRadius: '8px' }}>
@@ -420,12 +440,22 @@ export default function Home() {
                     <div style={{ wordBreak: 'break-all', fontSize: '12px', marginTop: '8px', color: '#ddd' }}>
                       {autoGenResult.links?.tv || autoGenResult.url || 'Link tidak tersedia'}
                     </div>
-                    <button
-                      onClick={() => copyToClipboard(autoGenResult.links?.tv || autoGenResult.url, 'Link TV')}
-                      style={{ marginTop: '10px', background: '#444', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer' }}
-                    >
-                      Salin
-                    </button>
+                    <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
+                      <button
+                        onClick={() => copyToClipboard(autoGenResult.links?.tv || autoGenResult.url, 'Link TV')}
+                        style={{ flex: 1, background: '#444', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}
+                      >
+                        Salin
+                      </button>
+                      <a
+                        href={autoGenResult.links?.tv || autoGenResult.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        style={{ flex: 1, background: '#e50914', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer', textAlign: 'center', textDecoration: 'none', fontWeight: 'bold', display: 'inline-block', boxSizing: 'border-box' }}
+                      >
+                        Buka
+                      </a>
+                    </div>
                   </div>
                 </div>
 
