@@ -50,10 +50,10 @@ const BASE_HEADERS = {
   'x-netflix.request.client.timezoneid': 'Asia/Jakarta',
 };
 
-// =====================================================
-// FUNGSI CEK HOLD PAY
-// =====================================================
 async function checkHoldPay(cookieStr) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 5000);
+  
   try {
     const resp = await fetch('https://www.netflix.com/browse', {
       headers: {
@@ -62,7 +62,7 @@ async function checkHoldPay(cookieStr) {
         'Accept-Language': 'en-US,en;q=0.9',
       },
       redirect: 'follow',
-      signal: AbortSignal.timeout(5000), // Batas waktu 5 detik
+      signal: controller.signal,
     });
     const html = (await resp.text()).toLowerCase();
     const holdKeywords = [
@@ -75,23 +75,24 @@ async function checkHoldPay(cookieStr) {
     ];
     return holdKeywords.some((kw) => html.includes(kw));
   } catch {
-    return false;
+    return false; // Abaikan error, anggap false
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
-// =====================================================
-// FUNGSI GENERATE TOKEN DARI COOKIE
-// =====================================================
 async function generateTokenFromCookie(cookieStr) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 8000);
+
   try {
     const url = new URL(API_URL);
     Object.entries(QUERY_PARAMS).forEach(([k, v]) => url.searchParams.append(k, v));
     
-    // 1. Tembak API Netflix
     const response = await fetch(url.toString(), {
       method: 'GET',
       headers: { ...BASE_HEADERS, Cookie: cookieStr.trim() },
-      signal: AbortSignal.timeout(8000),
+      signal: controller.signal,
     });
     
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -100,13 +101,9 @@ async function generateTokenFromCookie(cookieStr) {
     
     if (!token) throw new Error('TOKEN_NOT_FOUND');
 
-    // 2. Cek Hold Pay
     const isHold = await checkHoldPay(cookieStr);
-    if (isHold) {
-      throw new Error('COOKIE_HOLD_PAY'); // Lemparkan error khusus
-    }
+    if (isHold) throw new Error('COOKIE_HOLD_PAY');
 
-    // 3. Kembalikan data jika sukses
     const expires = data?.value?.account?.token?.default?.expires;
     let expiryDate = null;
     if (expires) {
@@ -129,14 +126,11 @@ async function generateTokenFromCookie(cookieStr) {
         plan: data?.value?.account?.plan || 'Tidak diketahui',
       },
     };
-  } catch (error) {
-    throw error;
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
-// =====================================================
-// HANDLER UTAMA API
-// =====================================================
 export default async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -155,20 +149,14 @@ export default async function handler(req, res) {
       return res.status(404).json({ error: 'Tidak ada cookie di dalam database' });
     }
 
-    // Acak urutan cookie
     const shuffled = [...cookies].sort(() => 0.5 - Math.random());
-    
-    // Maksimal coba 5 sampai 10 akun per request agar tidak timeout di Vercel
     const maxAttempts = Math.min(10, shuffled.length);
     let lastError = null;
 
     for (let i = 0; i < maxAttempts; i++) {
       const cookieItem = shuffled[i];
-      
-      // Pastikan string
       const cookieStr = typeof cookieItem === 'object' ? JSON.stringify(cookieItem) : String(cookieItem);
       
-      // Jika isinya token langsung, langsung kembalikan
       if (!cookieStr.includes('NetflixId=')) {
         return res.status(200).json({
           success: true,
@@ -180,27 +168,16 @@ export default async function handler(req, res) {
       }
 
       try {
-        console.log(`[Auto-Generate] Mencoba akun ke-${i + 1}...`);
         const result = await generateTokenFromCookie(cookieStr);
-        
-        // Jika berhasil dan tidak error, kembalikan!
-        console.log(`[Auto-Generate] ✅ Sukses pada percobaan ke-${i + 1}`);
         return res.status(200).json(result);
-
       } catch (error) {
-        if (error.message === 'COOKIE_HOLD_PAY') {
-          console.log(`[Auto-Generate] ⏭️ Akun ke-${i + 1} HOLD PAY, lanjut cari yang lain...`);
-        } else {
-          console.log(`[Auto-Generate] ❌ Akun ke-${i + 1} mati (${error.message}), lanjut...`);
-        }
         lastError = error;
-        // Lanjut ke perulangan berikutnya
+        // Lanjut ke akun berikutnya jika mati / hold pay
       }
     }
 
-    // Jika 10 percobaan semuanya gagal / hold pay
     return res.status(503).json({ 
-      error: 'Gagal mendapatkan akun valid setelah beberapa percobaan. Semua akun yang dicoba mati atau Hold Pay.',
+      error: 'Gagal mendapatkan akun valid setelah beberapa percobaan. Semua akun mati atau Hold Pay.',
       detail: lastError?.message 
     });
 
