@@ -1,4 +1,79 @@
 // pages/api/convert.js
+function sanitizeCookie(cookieStr) {
+  return String(cookieStr || '').replace(/[\r\n]+/g, '; ').trim();
+}
+
+function buildLinks(token) {
+  return {
+    pc: `https://netflix.com/?nftoken=${token}`,
+    android: `https://netflix.com/unsupported?nftoken=${token}`,
+    tv: `https://netflix.com/tv2?nftoken=${token}`,
+  };
+}
+
+async function fetchWebInfo(cookieStr) {
+  const cleanCookie = sanitizeCookie(cookieStr);
+  const result = {
+    isHold: false,
+    profile: {
+      country: 'Tidak diketahui',
+      plan: 'Tidak diketahui',
+      email: 'Tidak diketahui',
+      currency: 'Tidak diketahui',
+    },
+  };
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 8000);
+
+  try {
+    const resp = await fetch('https://www.netflix.com/browse', {
+      headers: {
+        Cookie: cleanCookie,
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Accept-Language': 'en-US,en;q=0.9',
+      },
+      redirect: 'follow',
+      signal: controller.signal,
+    });
+
+    const html = await resp.text();
+    const htmlLower = html.toLowerCase();
+    const holdKeywords = [
+      'update your payment information',
+      'unable to process your last payment',
+      'perbarui informasi pembayaran',
+      'add a payment method',
+      'your account is on hold',
+      'akun anda ditangguhkan',
+    ];
+    result.isHold = holdKeywords.some((kw) => htmlLower.includes(kw));
+
+    // Normalisasi escaped quotes (\" -> ") agar regex cocok dengan JSON di dalam HTML
+    const normalizedHtml = html.replace(/\\"/g, '"');
+
+    const countryMatch = normalizedHtml.match(/"countryOfSignup"\s*:\s*"([^"]+)"/);
+    const planMatch =
+      normalizedHtml.match(/"localizedPlanName"\s*:\s*"([^"]+)"/) ||
+      normalizedHtml.match(/"planName"\s*:\s*"([^"]+)"/) ||
+      normalizedHtml.match(/"memberPlan"\s*:\s*"([^"]+)"/) ||
+      normalizedHtml.match(/"currentPlan"\s*:\s*"([^"]+)"/);
+    const emailMatch = normalizedHtml.match(/"emailAddress"\s*:\s*"([^"]+)"/);
+    const currencyMatch = normalizedHtml.match(/"localizedCurrency"\s*:\s*"([^"]+)"/);
+
+    if (countryMatch && countryMatch[1]) result.profile.country = countryMatch[1];
+    if (planMatch && planMatch[1]) result.profile.plan = planMatch[1];
+    if (emailMatch && emailMatch[1]) result.profile.email = emailMatch[1];
+    if (currencyMatch && currencyMatch[1]) result.profile.currency = currencyMatch[1];
+  } catch (e) {
+    // Biarkan nilai default jika gagal
+  } finally {
+    clearTimeout(timeoutId);
+  }
+
+  return result;
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -9,13 +84,15 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Cookie atau Token string is required' });
   }
 
-  // Deteksi jika user memasukkan Token langsung (bukan cookie)
   const isToken = !cookie.includes('NetflixId=') && !cookie.includes('SecureNetflixId=');
   if (isToken) {
+    const token = cookie.trim();
+    const links = buildLinks(token);
     return res.status(200).json({
       success: true,
-      token: cookie.trim(),
-      url: `https://netflix.com/?nftoken=${cookie.trim()}`,
+      token,
+      url: links.pc,
+      links,
       expiryHuman: 'Token Langsung',
       profile: null,
       type: 'token',
@@ -25,41 +102,6 @@ export default async function handler(req, res) {
   if (!cookie.includes('NetflixId=')) {
     return res.status(400).json({ error: 'Cookie tidak valid: tidak ditemukan NetflixId' });
   }
-
-  // =====================================================
-  // FUNGSI CEK HOLD PAY (Menggunakan AbortController)
-  // =====================================================
-  async function checkHoldPay(cookieStr) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
-    
-    try {
-      const resp = await fetch('https://www.netflix.com/browse', {
-        headers: {
-          Cookie: cookieStr.trim(),
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          'Accept-Language': 'en-US,en;q=0.9',
-        },
-        redirect: 'follow',
-        signal: controller.signal,
-      });
-      const html = (await resp.text()).toLowerCase();
-      const holdKeywords = [
-        'update your payment information',
-        'unable to process your last payment',
-        'perbarui informasi pembayaran',
-        'add a payment method',
-        'your account is on hold',
-        'akun anda ditangguhkan',
-      ];
-      return holdKeywords.some((kw) => html.includes(kw));
-    } catch (e) {
-      return false; // Jika timeout/gagal, anggap bukan hold pay
-    } finally {
-      clearTimeout(timeoutId);
-    }
-  }
-  // =====================================================
 
   const API_URL = 'https://ios.prod.ftl.netflix.com/iosui/user/15.48';
   const QUERY_PARAMS = {
@@ -107,37 +149,36 @@ export default async function handler(req, res) {
     'x-netflix.request.client.timezoneid': 'Asia/Jakarta',
   };
 
+  const cleanCookie = sanitizeCookie(cookie);
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 10000);
 
   try {
     const url = new URL(API_URL);
     Object.entries(QUERY_PARAMS).forEach(([k, v]) => url.searchParams.append(k, v));
-    
-    // 1. Tembak API Mobile
+
     const response = await fetch(url.toString(), {
       method: 'GET',
-      headers: { ...BASE_HEADERS, Cookie: cookie.trim() },
+      headers: { ...BASE_HEADERS, Cookie: cleanCookie },
       signal: controller.signal,
     });
-    
+
     if (!response.ok) throw new Error(`Gagal terhubung ke Netflix (HTTP ${response.status})`);
-    
+
     const data = await response.json();
     const token = data?.value?.account?.token?.default?.token;
-    
     if (!token) throw new Error('Gagal generate token (Cookie mati / tidak valid)');
 
-    // 2. Cek Hold Pay
-    const isHold = await checkHoldPay(cookie);
-    if (isHold) {
-      return res.status(403).json({ 
-        success: false, 
-        error: 'Akun ini HOLD PAY (Tagihan belum dibayar). Silakan gunakan akun lain.' 
+    // Cek Hold Pay + Ambil Detail Akun sekaligus
+    const webInfo = await fetchWebInfo(cookie);
+    if (webInfo.isHold) {
+      return res.status(403).json({
+        success: false,
+        error: 'Akun ini HOLD PAY (Tagihan belum dibayar). Silakan gunakan akun lain.',
       });
     }
 
-    // 3. Kembalikan hasil
+    const links = buildLinks(token);
     const expires = data?.value?.account?.token?.default?.expires;
     let expiryDate = null;
     if (expires) {
@@ -153,12 +194,10 @@ export default async function handler(req, res) {
     return res.status(200).json({
       success: true,
       token,
-      url: `https://netflix.com/?nftoken=${token}`,
+      url: links.pc,
+      links,
       expiryHuman: expiryDate ? expiryDate.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) : 'Tidak diketahui',
-      profile: {
-        country: data?.value?.account?.country || 'Tidak diketahui',
-        plan: data?.value?.account?.plan || 'Tidak diketahui',
-      },
+      profile: webInfo.profile,
       type: 'cookie',
     });
   } catch (error) {
