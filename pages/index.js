@@ -362,7 +362,7 @@ export default function Home() {
             }}>
               <ul style={{ margin: 0, paddingLeft: '20px', color: '#ddd', fontSize: '13px', lineHeight: '1.8' }}>
                 <li>✅ <strong>Bebas Hold Pay</strong> (Sistem Filter Otomatis)</li>
-                <li>✅ <strong>Link Support</strong> PC, Android & TV</li>
+                <li>✅ <strong>Link Support</strong> PC, Handphone & TV</li>
                 <li>✅ <strong>100% Gratis</strong> Tanpa Batas</li>
               </ul>
             </div>
@@ -497,7 +497,7 @@ export default function Home() {
                   </div>
                   {/* Android */}
                   <div style={{ background: '#2a2a2a', padding: '15px', borderRadius: '8px' }}>
-                    <strong style={{ color: '#aaa' }}>📱 Android</strong>
+                    <strong style={{ color: '#aaa' }}>📱 Handphone/APK</strong>
                     <div style={{ wordBreak: 'break-all', fontSize: '12px', marginTop: '8px', color: '#ddd' }}>
                       {autoGenResult.links?.android || autoGenResult.url || 'Link tidak tersedia'}
                     </div>
