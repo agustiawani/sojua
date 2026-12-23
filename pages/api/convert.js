@@ -1,55 +1,4 @@
-// pages/api/auto-generate.js
-import fs from 'fs';
-import path from 'path';
-
-const API_URL = 'https://ios.prod.ftl.netflix.com/iosui/user/15.48';
-
-const QUERY_PARAMS = {
-  appVersion: '15.48.1',
-  device_type: 'NFAPPL-02-',
-  esn: 'NFAPPL-02-IPHONE8%3D1-PXA-02026U9VV5O8AUKEAEO8PUJETCGDD4PQRI9DEB3MDLEMD0EACM4CS78LMD334MN3MQ3NMJ8SU9O9MVGS6BJCURM1PH1MUTGDPF4S4200',
-  idiom: 'phone',
-  iosVersion: '15.8.5',
-  isTablet: 'false',
-  languages: 'en-US',
-  locale: 'en-US',
-  model: 'saget',
-  modelType: 'IPHONE8-1',
-  odpAware: 'true',
-  path: '["account","token","default"]',
-  pathFormat: 'graph',
-  pixelDensity: '2.0',
-  progressive: 'false',
-  responseFormat: 'json',
-};
-
-const BASE_HEADERS = {
-  'User-Agent': 'Argo/15.48.1 (iPhone; iOS 15.8.5; Scale/2.00)',
-  'x-netflix.request.attempt': '1',
-  'x-netflix.request.client.user.guid': 'A4CS633D7VCBPE2GPK2HL4EKOE',
-  'x-netflix.context.profile-guid': 'A4CS633D7VCBPE2GPK2HL4EKOE',
-  'x-netflix.request.routing': '{"path":"/nq/mobile/nqios/~15.48.0/user","control_tag":"iosui_argo"}',
-  'x-netflix.context.app-version': '15.48.1',
-  'x-netflix.argo.translated': 'true',
-  'x-netflix.context.form-factor': 'phone',
-  'x-netflix.context.sdk-version': '2012.4',
-  'x-netflix.client.appversion': '15.48.1',
-  'x-netflix.context.max-device-width': '375',
-  'x-netflix.context.ab-tests': '',
-  'x-netflix.context.locales': 'en-US',
-  'x-netflix.context.top-level-uuid': '90AFE39F-ADF1-4D8A-B33E-528730990FE3',
-  'x-netflix.client.iosversion': '15.8.5',
-  'accept-language': 'en-US;q=1',
-  'x-netflix.argo.abtests': '',
-  'x-netflix.context.os-version': '15.8.5',
-  'x-netflix.request.client.context': '{"appState":"foreground"}',
-  'x-netflix.context.ui-flavor': 'argo',
-  'x-netflix.argo.nfnsm': '9',
-  'x-netflix.context.pixel-density': '2.0',
-  'x-netflix.request.toplevel.uuid': '90AFE39F-ADF1-4D8A-B33E-528730990FE3',
-  'x-netflix.request.client.timezoneid': 'Asia/Jakarta',
-};
-
+// pages/api/convert.js
 function sanitizeCookie(cookieStr) {
   return String(cookieStr || '').replace(/[\r\n]+/g, '; ').trim();
 }
@@ -62,10 +11,45 @@ function buildLinks(token) {
   };
 }
 
+// === FUNGSI BARU: Parser Plan yang Robust ===
 function extractPlanFromHtml(html) {
   if (!html) return 'Tidak diketahui';
-  const normalized = html.replace(/\\"/g, '"');
 
+  // 1. Coba cari blok JSON reactContext
+  const reactContextMatch = html.match(/reactContext\s*[:=]\s*(\{[\s\S]*?\})\s*[,;]/);
+  if (reactContextMatch) {
+    try {
+      // Decode hex escapes (\xXX -> \u00XX)
+      let jsonStr = reactContextMatch[1].replace(/\\x([0-9a-fA-F]{2})/g, '\\u00$1');
+      // Decode escaped quotes
+      jsonStr = jsonStr.replace(/\\"/g, '"');
+
+      const data = JSON.parse(jsonStr);
+
+      // Pencarian rekursif untuk kunci plan
+      const findPlan = (obj) => {
+        if (!obj || typeof obj !== 'object') return null;
+        for (const key of ['localizedPlanName', 'planName', 'memberPlan', 'currentPlan', 'subscriptionPlan']) {
+          if (obj[key] && typeof obj[key] === 'string') return obj[key];
+        }
+        for (const value of Object.values(obj)) {
+          if (typeof value === 'object') {
+            const found = findPlan(value);
+            if (found) return found;
+          }
+        }
+        return null;
+      };
+
+      const plan = findPlan(data);
+      if (plan) return plan.trim();
+    } catch (e) {
+      // Gagal parse JSON, lanjut ke fallback regex
+    }
+  }
+
+  // 2. Fallback: regex pada HTML yang sudah dinormalisasi
+  const normalized = html.replace(/\\"/g, '"').replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
   const patterns = [
     /"localizedPlanName"\s*:\s*"([^"]+)"/,
     /"planName"\s*:\s*"([^"]+)"/,
@@ -81,6 +65,7 @@ function extractPlanFromHtml(html) {
     if (m && m[1]) return m[1].trim();
   }
 
+  // 3. Fallback terakhir: inferensi dari kualitas/stream
   const upper = normalized.toUpperCase();
   if (upper.includes('ULTRA HD') || upper.includes('4K')) return 'Premium (4K)';
   if (upper.includes('HD') && !upper.includes('SD')) return 'Standard (HD)';
@@ -89,6 +74,7 @@ function extractPlanFromHtml(html) {
 
   return 'Tidak diketahui';
 }
+// ==========================================
 
 async function fetchWebInfo(cookieStr) {
   const cleanCookie = sanitizeCookie(cookieStr);
@@ -129,6 +115,7 @@ async function fetchWebInfo(cookieStr) {
     ];
     result.isHold = holdKeywords.some((kw) => htmlLower.includes(kw));
 
+    // Ekstrak data profil dari HTML
     const normalizedHtml = html.replace(/\\"/g, '"');
 
     const countryMatch = normalizedHtml.match(/"countryOfSignup"\s*:\s*"([^"]+)"/);
@@ -139,9 +126,11 @@ async function fetchWebInfo(cookieStr) {
     if (emailMatch && emailMatch[1]) result.profile.email = emailMatch[1];
     if (currencyMatch && currencyMatch[1]) result.profile.currency = currencyMatch[1];
 
+    // === GUNAKAN FUNGSI BARU ===
     result.profile.plan = extractPlanFromHtml(html);
+
   } catch (e) {
-    // Biarkan default
+    // Biarkan default jika gagal
   } finally {
     clearTimeout(timeoutId);
   }
@@ -149,8 +138,82 @@ async function fetchWebInfo(cookieStr) {
   return result;
 }
 
-async function generateTokenFromCookie(cookieStr) {
-  const cleanCookie = sanitizeCookie(cookieStr);
+export default async function handler(req, res) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const { cookie } = req.body;
+  if (!cookie || typeof cookie !== 'string') {
+    return res.status(400).json({ error: 'Cookie atau Token string is required' });
+  }
+
+  const isToken = !cookie.includes('NetflixId=') && !cookie.includes('SecureNetflixId=');
+  if (isToken) {
+    const token = cookie.trim();
+    const links = buildLinks(token);
+    return res.status(200).json({
+      success: true,
+      token,
+      url: links.pc,
+      links,
+      expiryHuman: 'Token Langsung',
+      profile: null,
+      type: 'token',
+    });
+  }
+
+  if (!cookie.includes('NetflixId=')) {
+    return res.status(400).json({ error: 'Cookie tidak valid: tidak ditemukan NetflixId' });
+  }
+
+  const API_URL = 'https://ios.prod.ftl.netflix.com/iosui/user/15.48';
+  const QUERY_PARAMS = {
+    appVersion: '15.48.1',
+    device_type: 'NFAPPL-02-',
+    esn: 'NFAPPL-02-IPHONE8%3D1-PXA-02026U9VV5O8AUKEAEO8PUJETCGDD4PQRI9DEB3MDLEMD0EACM4CS78LMD334MN3MQ3NMJ8SU9O9MVGS6BJCURM1PH1MUTGDPF4S4200',
+    idiom: 'phone',
+    iosVersion: '15.8.5',
+    isTablet: 'false',
+    languages: 'en-US',
+    locale: 'en-US',
+    model: 'saget',
+    modelType: 'IPHONE8-1',
+    odpAware: 'true',
+    path: '["account","token","default"]',
+    pathFormat: 'graph',
+    pixelDensity: '2.0',
+    progressive: 'false',
+    responseFormat: 'json',
+  };
+  const BASE_HEADERS = {
+    'User-Agent': 'Argo/15.48.1 (iPhone; iOS 15.8.5; Scale/2.00)',
+    'x-netflix.request.attempt': '1',
+    'x-netflix.request.client.user.guid': 'A4CS633D7VCBPE2GPK2HL4EKOE',
+    'x-netflix.context.profile-guid': 'A4CS633D7VCBPE2GPK2HL4EKOE',
+    'x-netflix.request.routing': '{"path":"/nq/mobile/nqios/~15.48.0/user","control_tag":"iosui_argo"}',
+    'x-netflix.context.app-version': '15.48.1',
+    'x-netflix.argo.translated': 'true',
+    'x-netflix.context.form-factor': 'phone',
+    'x-netflix.context.sdk-version': '2012.4',
+    'x-netflix.client.appversion': '15.48.1',
+    'x-netflix.context.max-device-width': '375',
+    'x-netflix.context.ab-tests': '',
+    'x-netflix.context.locales': 'en-US',
+    'x-netflix.context.top-level-uuid': '90AFE39F-ADF1-4D8A-B33E-528730990FE3',
+    'x-netflix.client.iosversion': '15.8.5',
+    'accept-language': 'en-US;q=1',
+    'x-netflix.argo.abtests': '',
+    'x-netflix.context.os-version': '15.8.5',
+    'x-netflix.request.client.context': '{"appState":"foreground"}',
+    'x-netflix.context.ui-flavor': 'argo',
+    'x-netflix.argo.nfnsm': '9',
+    'x-netflix.context.pixel-density': '2.0',
+    'x-netflix.request.toplevel.uuid': '90AFE39F-ADF1-4D8A-B33E-528730990FE3',
+    'x-netflix.request.client.timezoneid': 'Asia/Jakarta',
+  };
+
+  const cleanCookie = sanitizeCookie(cookie);
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 10000);
 
@@ -164,13 +227,19 @@ async function generateTokenFromCookie(cookieStr) {
       signal: controller.signal,
     });
 
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!response.ok) throw new Error(`Gagal terhubung ke Netflix (HTTP ${response.status})`);
+
     const data = await response.json();
     const token = data?.value?.account?.token?.default?.token;
-    if (!token) throw new Error('TOKEN_NOT_FOUND');
+    if (!token) throw new Error('Gagal generate token (Cookie mati / tidak valid)');
 
-    const webInfo = await fetchWebInfo(cookieStr);
-    if (webInfo.isHold) throw new Error('COOKIE_HOLD_PAY');
+    const webInfo = await fetchWebInfo(cookie);
+    if (webInfo.isHold) {
+      return res.status(403).json({
+        success: false,
+        error: 'Akun ini HOLD PAY (Tagihan belum dibayar). Silakan gunakan akun lain.',
+      });
+    }
 
     const links = buildLinks(token);
     const expires = data?.value?.account?.token?.default?.expires;
@@ -185,73 +254,21 @@ async function generateTokenFromCookie(cookieStr) {
       }
     }
 
-    return {
+    return res.status(200).json({
       success: true,
       token,
       url: links.pc,
       links,
       expiryHuman: expiryDate ? expiryDate.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) : 'Tidak diketahui',
-      expiry: expiryDate ? expiryDate.toISOString() : null,
       profile: webInfo.profile,
-    };
-  } finally {
-    clearTimeout(timeoutId);
-  }
-}
-
-export default async function handler(req, res) {
-  if (req.method !== 'GET' && req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method not allowed' });
-  }
-
-  try {
-    const filePath = path.join(process.cwd(), 'data', 'cookies.json');
-    if (!fs.existsSync(filePath)) {
-      return res.status(500).json({ error: 'Database cookies.json tidak ditemukan' });
-    }
-
-    const fileContents = fs.readFileSync(filePath, 'utf8');
-    const cookies = JSON.parse(fileContents);
-
-    if (!Array.isArray(cookies) || cookies.length === 0) {
-      return res.status(404).json({ error: 'Tidak ada cookie di dalam database' });
-    }
-
-    const shuffled = [...cookies].sort(() => 0.5 - Math.random());
-    const maxAttempts = Math.min(10, shuffled.length);
-    let lastError = null;
-
-    for (let i = 0; i < maxAttempts; i++) {
-      const cookieItem = shuffled[i];
-      const cookieStr = typeof cookieItem === 'object' ? JSON.stringify(cookieItem) : String(cookieItem);
-
-      if (!cookieStr.includes('NetflixId=')) {
-        const token = cookieStr.trim();
-        const links = buildLinks(token);
-        return res.status(200).json({
-          success: true,
-          token,
-          url: links.pc,
-          links,
-          expiryHuman: 'Token Langsung',
-          profile: null,
-          type: 'token',
-        });
-      }
-
-      try {
-        const result = await generateTokenFromCookie(cookieStr);
-        return res.status(200).json(result);
-      } catch (error) {
-        lastError = error;
-      }
-    }
-
-    return res.status(503).json({
-      error: 'Gagal mendapatkan akun valid setelah beberapa percobaan. Semua akun mati atau Hold Pay.',
-      detail: lastError?.message,
+      type: 'cookie',
     });
   } catch (error) {
+    if (error.name === 'AbortError') {
+      return res.status(504).json({ error: 'Koneksi ke Netflix Timeout. Coba lagi.' });
+    }
     return res.status(500).json({ error: error.message });
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
