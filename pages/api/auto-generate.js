@@ -62,6 +62,65 @@ function buildLinks(token) {
   };
 }
 
+// === FUNGSI BARU: Parser Plan yang Robust ===
+function extractPlanFromHtml(html) {
+  if (!html) return 'Tidak diketahui';
+
+  const reactContextMatch = html.match(/reactContext\s*[:=]\s*(\{[\s\S]*?\})\s*[,;]/);
+  if (reactContextMatch) {
+    try {
+      let jsonStr = reactContextMatch[1].replace(/\\x([0-9a-fA-F]{2})/g, '\\u00$1');
+      jsonStr = jsonStr.replace(/\\"/g, '"');
+
+      const data = JSON.parse(jsonStr);
+
+      const findPlan = (obj) => {
+        if (!obj || typeof obj !== 'object') return null;
+        for (const key of ['localizedPlanName', 'planName', 'memberPlan', 'currentPlan', 'subscriptionPlan']) {
+          if (obj[key] && typeof obj[key] === 'string') return obj[key];
+        }
+        for (const value of Object.values(obj)) {
+          if (typeof value === 'object') {
+            const found = findPlan(value);
+            if (found) return found;
+          }
+        }
+        return null;
+      };
+
+      const plan = findPlan(data);
+      if (plan) return plan.trim();
+    } catch (e) {
+      // lanjut ke fallback
+    }
+  }
+
+  const normalized = html.replace(/\\"/g, '"').replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+  const patterns = [
+    /"localizedPlanName"\s*:\s*"([^"]+)"/,
+    /"planName"\s*:\s*"([^"]+)"/,
+    /"memberPlan"\s*:\s*"([^"]+)"/,
+    /"currentPlan"\s*:\s*"([^"]+)"/,
+    /"plan"\s*:\s*\{[^}]*?"name"\s*:\s*"([^"]+)"/,
+    /"subscriptionPlan"\s*:\s*"([^"]+)"/,
+    /"planCode"\s*:\s*"([^"]+)"/,
+  ];
+
+  for (const pat of patterns) {
+    const m = normalized.match(pat);
+    if (m && m[1]) return m[1].trim();
+  }
+
+  const upper = normalized.toUpperCase();
+  if (upper.includes('ULTRA HD') || upper.includes('4K')) return 'Premium (4K)';
+  if (upper.includes('HD') && !upper.includes('SD')) return 'Standard (HD)';
+  if (upper.includes('SD')) return 'Basic (SD)';
+  if (upper.includes('WITH ADS')) return 'Standard with Ads';
+
+  return 'Tidak diketahui';
+}
+// ==========================================
+
 async function fetchWebInfo(cookieStr) {
   const cleanCookie = sanitizeCookie(cookieStr);
   const result = {
@@ -90,6 +149,7 @@ async function fetchWebInfo(cookieStr) {
 
     const html = await resp.text();
     const htmlLower = html.toLowerCase();
+
     const holdKeywords = [
       'update your payment information',
       'unable to process your last payment',
@@ -103,18 +163,14 @@ async function fetchWebInfo(cookieStr) {
     const normalizedHtml = html.replace(/\\"/g, '"');
 
     const countryMatch = normalizedHtml.match(/"countryOfSignup"\s*:\s*"([^"]+)"/);
-    const planMatch =
-      normalizedHtml.match(/"localizedPlanName"\s*:\s*"([^"]+)"/) ||
-      normalizedHtml.match(/"planName"\s*:\s*"([^"]+)"/) ||
-      normalizedHtml.match(/"memberPlan"\s*:\s*"([^"]+)"/) ||
-      normalizedHtml.match(/"currentPlan"\s*:\s*"([^"]+)"/);
     const emailMatch = normalizedHtml.match(/"emailAddress"\s*:\s*"([^"]+)"/);
     const currencyMatch = normalizedHtml.match(/"localizedCurrency"\s*:\s*"([^"]+)"/);
 
     if (countryMatch && countryMatch[1]) result.profile.country = countryMatch[1];
-    if (planMatch && planMatch[1]) result.profile.plan = planMatch[1];
     if (emailMatch && emailMatch[1]) result.profile.email = emailMatch[1];
     if (currencyMatch && currencyMatch[1]) result.profile.currency = currencyMatch[1];
+
+    result.profile.plan = extractPlanFromHtml(html);
   } catch (e) {
     // Biarkan default
   } finally {
