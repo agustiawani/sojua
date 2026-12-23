@@ -11,6 +11,35 @@ function buildLinks(token) {
   };
 }
 
+function extractPlanFromHtml(html) {
+  if (!html) return 'Tidak diketahui';
+  const normalized = html.replace(/\\"/g, '"');
+
+  const patterns = [
+    /"localizedPlanName"\s*:\s*"([^"]+)"/,
+    /"planName"\s*:\s*"([^"]+)"/,
+    /"memberPlan"\s*:\s*"([^"]+)"/,
+    /"currentPlan"\s*:\s*"([^"]+)"/,
+    /"plan"\s*:\s*\{[^}]*?"name"\s*:\s*"([^"]+)"/,
+    /"subscriptionPlan"\s*:\s*"([^"]+)"/,
+    /"planCode"\s*:\s*"([^"]+)"/,
+  ];
+
+  for (const pat of patterns) {
+    const m = normalized.match(pat);
+    if (m && m[1]) return m[1].trim();
+  }
+
+  // Fallback deteksi dari kualitas/stream
+  const upper = normalized.toUpperCase();
+  if (upper.includes('ULTRA HD') || upper.includes('4K')) return 'Premium (4K)';
+  if (upper.includes('HD') && !upper.includes('SD')) return 'Standard (HD)';
+  if (upper.includes('SD')) return 'Basic (SD)';
+  if (upper.includes('WITH ADS')) return 'Standard with Ads';
+
+  return 'Tidak diketahui';
+}
+
 async function fetchWebInfo(cookieStr) {
   const cleanCookie = sanitizeCookie(cookieStr);
   const result = {
@@ -39,6 +68,7 @@ async function fetchWebInfo(cookieStr) {
 
     const html = await resp.text();
     const htmlLower = html.toLowerCase();
+
     const holdKeywords = [
       'update your payment information',
       'unable to process your last payment',
@@ -49,24 +79,21 @@ async function fetchWebInfo(cookieStr) {
     ];
     result.isHold = holdKeywords.some((kw) => htmlLower.includes(kw));
 
-    // Normalisasi escaped quotes (\" -> ") agar regex cocok dengan JSON di dalam HTML
     const normalizedHtml = html.replace(/\\"/g, '"');
 
     const countryMatch = normalizedHtml.match(/"countryOfSignup"\s*:\s*"([^"]+)"/);
-    const planMatch =
-      normalizedHtml.match(/"localizedPlanName"\s*:\s*"([^"]+)"/) ||
-      normalizedHtml.match(/"planName"\s*:\s*"([^"]+)"/) ||
-      normalizedHtml.match(/"memberPlan"\s*:\s*"([^"]+)"/) ||
-      normalizedHtml.match(/"currentPlan"\s*:\s*"([^"]+)"/);
     const emailMatch = normalizedHtml.match(/"emailAddress"\s*:\s*"([^"]+)"/);
     const currencyMatch = normalizedHtml.match(/"localizedCurrency"\s*:\s*"([^"]+)"/);
 
     if (countryMatch && countryMatch[1]) result.profile.country = countryMatch[1];
-    if (planMatch && planMatch[1]) result.profile.plan = planMatch[1];
     if (emailMatch && emailMatch[1]) result.profile.email = emailMatch[1];
     if (currencyMatch && currencyMatch[1]) result.profile.currency = currencyMatch[1];
+
+    // Ekstrak plan
+    result.profile.plan = extractPlanFromHtml(html);
+
   } catch (e) {
-    // Biarkan nilai default jika gagal
+    // Biarkan default jika gagal
   } finally {
     clearTimeout(timeoutId);
   }
@@ -169,7 +196,6 @@ export default async function handler(req, res) {
     const token = data?.value?.account?.token?.default?.token;
     if (!token) throw new Error('Gagal generate token (Cookie mati / tidak valid)');
 
-    // Cek Hold Pay + Ambil Detail Akun sekaligus
     const webInfo = await fetchWebInfo(cookie);
     if (webInfo.isHold) {
       return res.status(403).json({
