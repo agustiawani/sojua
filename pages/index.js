@@ -283,7 +283,7 @@ export default function Home() {
         {activeTab === 'auto' && (
           <div style={{ background: '#1f1f1f', padding: '30px', borderRadius: '12px' }}>
             <h2 style={{ color: '#fff', marginTop: 0 }}>⚡ GENERATE Link NFToken</h2>
-            <p style={{ color: '#aaa' }}>Klik tombol di bawah untuk mendapatkan link NFToken otomatis yang bebas Hold Pay.</p>
+            <p style={{ color: '#aaa' }}>Klik tombol di bawah untuk mendapatkan link NFToken atau Akun Netflix Gratis!!</p>
             <button onClick={handleAutoGenerate} disabled={autoGenLoading} style={{ width: '100%', padding: '15px', background: '#e50914', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: 'bold', fontSize: '16px', cursor: 'pointer', opacity: autoGenLoading ? 0.6 : 1 }}>
               {autoGenLoading ? 'Mencari Akun Valid...' : '⚡ Generate'}
             </button>
@@ -316,7 +316,7 @@ export default function Home() {
 
                     {/* Android */}
                     <div style={{ background: '#2a2a2a', padding: '15px', borderRadius: '8px' }}>
-                      <strong style={{ color: '#aaa' }}>📱 Android</strong>
+                      <strong style={{ color: '#aaa' }}>📱 Handphone / APK</strong>
                       <div style={{ wordBreak: 'break-all', fontSize: '12px', marginTop: '8px', color: '#ddd' }}>{links.android}</div>
                       <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
                         <button onClick={() => copyToClipboard(links.android, 'Link Android')} style={{ flex: 1, background: '#444', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}>Salin</button>
@@ -326,7 +326,7 @@ export default function Home() {
 
                     {/* TV */}
                     <div style={{ background: '#2a2a2a', padding: '15px', borderRadius: '8px' }}>
-                      <strong style={{ color: '#aaa' }}>📺 TV</strong>
+                      <strong style={{ color: '#aaa' }}>📺 Tv</strong>
                       <div style={{ wordBreak: 'break-all', fontSize: '12px', marginTop: '8px', color: '#ddd' }}>{links.tv}</div>
                       <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
                         <button onClick={() => copyToClipboard(links.tv, 'Link TV')} style={{ flex: 1, background: '#444', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}>Salin</button>
