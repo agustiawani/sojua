@@ -23,8 +23,6 @@ export default function Home() {
   const [tokenResult, setTokenResult] = useState(null);
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
   const toastTimeoutRef = useRef(null);
-  const [stats, setStats] = useState(null);
-  const [statsLoading, setStatsLoading] = useState(false);
 
   const showToast = (message, type = 'success') => {
     if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
@@ -219,31 +217,6 @@ export default function Home() {
     };
   };
 
-  // === Fungsi untuk mengambil statistik paket ===
-  const fetchStats = async () => {
-    setStatsLoading(true);
-    try {
-      const res = await fetch('/api/stats');
-      const data = await res.json();
-      if (res.ok) {
-        setStats(data);
-      } else {
-        console.error('Gagal mengambil statistik:', data.error);
-      }
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setStatsLoading(false);
-    }
-  };
-
-  // Panggil fetchStats saat tab 'auto' aktif pertama kali
-  useEffect(() => {
-    if (activeTab === 'auto' && !stats && !statsLoading) {
-      fetchStats();
-    }
-  }, [activeTab]);
-
   return (
     <>
       <Head>
@@ -314,44 +287,6 @@ export default function Home() {
             <button onClick={handleAutoGenerate} disabled={autoGenLoading} style={{ width: '100%', padding: '15px', background: '#e50914', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: 'bold', fontSize: '16px', cursor: 'pointer', opacity: autoGenLoading ? 0.6 : 1 }}>
               {autoGenLoading ? 'Mencari Akun Valid...' : '⚡ Generate'}
             </button>
-
-            {/* === Ringkasan Statistik Paket === */}
-            {(stats || statsLoading) && (
-              <div style={{ background: '#2a2a2a', padding: '15px', borderRadius: '10px', marginTop: '20px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                  <h4 style={{ color: '#aaa', margin: 0 }}>📊 Statistik Akun Aktif</h4>
-                  <button onClick={fetchStats} disabled={statsLoading} style={{ background: 'transparent', border: '1px solid #555', color: '#aaa', padding: '4px 10px', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' }}>
-                    {statsLoading ? 'Memuat...' : 'Refresh'}
-                  </button>
-                </div>
-                {statsLoading ? (
-                  <p style={{ color: '#aaa', fontSize: '13px', margin: 0 }}>Memeriksa akun... (maks 30)</p>
-                ) : stats ? (
-                  <div>
-                    <p style={{ color: '#ccc', fontSize: '13px', margin: '0 0 10px' }}>
-                      Total di database: <strong>{stats.totalInDatabase}</strong> akun &middot;
-                      Dicek: <strong>{stats.checked}</strong> &middot;
-                      Valid: <strong style={{ color: '#4ade80' }}>{stats.valid}</strong> &middot;
-                      Tidak valid: <strong style={{ color: '#f87171' }}>{stats.invalid}</strong>
-                    </p>
-                    {stats.plans && stats.plans.length > 0 ? (
-                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                        {stats.plans.map((p) => (
-                          <span key={p.plan} style={{ background: '#333', color: '#fff', padding: '4px 10px', borderRadius: '999px', fontSize: '12px' }}>
-                            {p.plan}: <strong>{p.count}</strong>
-                          </span>
-                        ))}
-                      </div>
-                    ) : (
-                      <p style={{ color: '#aaa', fontSize: '13px', margin: 0 }}>Tidak ada akun valid yang terdeteksi.</p>
-                    )}
-                    <p style={{ color: '#666', fontSize: '11px', marginTop: '8px', marginBottom: 0 }}>
-                      {stats.note}
-                    </p>
-                  </div>
-                ) : null}
-              </div>
-            )}
 
             {autoGenError && <div style={{ background: '#442222', color: '#ffcccc', padding: '15px', borderRadius: '8px', marginTop: '20px' }}>⚠️ {autoGenError}</div>}
 
@@ -543,7 +478,6 @@ export default function Home() {
               <li><strong>Auto Generate</strong> — Generate link dari database yang tersedia (anti Hold Pay) & menampilkan paket akun.</li>
               <li><strong>Converter</strong> — Konversi cookie manual (JSON, Object, Raw String) menjadi NFToken.</li>
               <li><strong>Netscape Converter</strong> — Konversi cookie format Netscape (.txt) ke Raw Cookie, lalu generate token.</li>
-              <li><strong>Statistik</strong> — Ringkasan jumlah akun aktif per paket (Basic, Standard, Premium, dll).</li>
             </ul>
             <h3 style={{ color: '#e50914' }}>Cara Mendapatkan Cookie dengan Cookie-Editor</h3>
             <ol>
